@@ -303,6 +303,7 @@ static void advance_video_frame_queue(VideoState *is, double *remaining_time) {
 
         drop_expired_subtitles(is);
 
+        hud_on_video_frame_displayed(is, vp->serial);
         frame_queue_next(&is->video_track.frameq);
         is->display.force_refresh = 1;
 

@@ -102,6 +102,7 @@ static int receive_video_frame(Decoder *d, AVFrame *frame)
     if (ret < 0) {
         return ret;
     }
+    d->last_frame_is_hw = frame->hw_frames_ctx != NULL;
     if (frame->hw_frames_ctx && (ret = transfer_hw_frame_to_memory(d, frame)) < 0) {
         return ret;
     }

@@ -23,6 +23,7 @@ typedef struct Decoder {
     int64_t next_pts;           ///< 预测的下一帧 pts
     AVRational next_pts_tb;
     int corrupt_pending;        ///< 视频：送进解码器的包被标记损坏 / 解码报错，下一个输出帧要标记为错误（新增）
+    int last_frame_is_hw;       ///< 视频：1 = 最近一帧是硬解输出（GPU 帧），调试 HUD 显示解码方式用（新增）
     SDL_Thread *decoder_tid;
 } Decoder;
 

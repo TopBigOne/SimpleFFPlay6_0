@@ -17,6 +17,7 @@ void stream_seek(VideoState *is, int64_t pos, int64_t rel, int by_bytes)
             is->control.seek_flags |= AVSEEK_FLAG_BYTE;
         }
         is->control.seek_req = 1;
+        hud_on_seek_requested(is);
         SDL_CondSignal(is->read.continue_read_cond);
     }
 }

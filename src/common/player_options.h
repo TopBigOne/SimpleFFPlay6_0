@@ -47,6 +47,7 @@ typedef struct DisplayOptions {
     enum ShowMode show_mode;      ///< -showmode 显示视频 / 波形 / 频谱
     double rdftspeed;             ///< -rdftspeed 频谱 / 波形刷新间隔（秒）
     unsigned sws_flags;           ///< sws_scale 的缩放算法，upload_texture 把不支持的像素格式转 BGRA 时用
+    int show_hud;                 ///< -hud 启动时显示右上角调试统计面板（运行中按 i 键切换）
 } DisplayOptions;
 
 /* ---------------- 播放控制 ---------------- */

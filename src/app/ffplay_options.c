@@ -131,6 +131,7 @@ const OptionDef options[] = {
     { "alwaysontop", OPT_BOOL, { &player_opts.display.alwaysontop }, "window always on top" },
     { "volume", OPT_INT | HAS_ARG, { &player_opts.playback.startup_volume}, "set startup volume 0=min 100=max", "volume" },
     { "f", HAS_ARG, { .func_arg = opt_format }, "force format", "fmt" },
+    { "hud", OPT_BOOL, { &player_opts.display.show_hud }, "show the debug stats overlay at the top-right corner (toggle with the i key)", "" },
     { "stats", OPT_BOOL | OPT_EXPERT, { &player_opts.playback.show_status }, "show status", "" },
     { "fast", OPT_BOOL | OPT_EXPERT, { &player_opts.decode.fast }, "non spec compliant optimizations", "" },
     { "genpts", OPT_BOOL | OPT_EXPERT, { &player_opts.input.genpts }, "generate pts", "" },
@@ -207,6 +208,7 @@ void show_help_default(const char *opt, const char *arg)
            "t                   cycle subtitle channel in the current program\n"
            "c                   cycle program\n"
            "w                   cycle video filters or show modes\n"
+           "i                   toggle debug stats overlay (HUD)\n"
            "s                   activate frame-step mode\n"
            "left/right          seek backward/forward 10 seconds or to custom interval if -seek_interval is set\n"
            "down/up             seek backward/forward 1 minute\n"

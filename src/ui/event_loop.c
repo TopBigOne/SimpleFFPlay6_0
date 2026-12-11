@@ -7,6 +7,7 @@
 #include "demux/stream.h"
 #include "player/player_control.h"
 #include "sync/av_sync.h"
+#include "ui/hud.h"
 #include "ui/sdl_context.h"
 #include "video/video_refresh.h"
 
@@ -18,6 +19,7 @@ void do_exit(VideoState *is)
     if (is) {
         stream_close(is);
     }
+    hud_destroy();
     if (renderer) {
         SDL_DestroyRenderer(renderer);
     }
@@ -188,6 +190,9 @@ static void execute_key_command(VideoState *is, SDL_Keycode key) {
         break;
     case SDLK_w:
         cycle_video_filter_or_show_mode(is);
+        break;
+    case SDLK_i:
+        hud_toggle_visible(is);
         break;
     case SDLK_PAGEUP:
         seek_chapter_or_ten_minutes(is, 1);

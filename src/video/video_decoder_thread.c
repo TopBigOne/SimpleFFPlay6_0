@@ -144,6 +144,10 @@ static int get_video_frame(VideoState *is, AVFrame *frame)
         return -1;
     }
 
+    if (got_picture) {
+        is->hud.frames_decoded++;   // HUD 解码帧率：只做统计，不加锁
+    }
+
     if (got_picture && freeze_enabled() && !frame_integrity_ok(is, frame)) {
         av_frame_unref(frame);
         return 0;

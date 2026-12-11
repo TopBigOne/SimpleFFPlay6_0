@@ -4,6 +4,7 @@
  */
 #include "video/video_render.h"
 #include "common/player_options.h"
+#include "ui/hud.h"
 #include "ui/sdl_context.h"
 #include "video/audio_visualizer.h"
 #include "video/sdl_texture_format.h"
@@ -286,7 +287,14 @@ void set_default_window_size(int width, int height, AVRational sar)
     int max_width  = player_opts.display.screen_width  ? player_opts.display.screen_width  : INT_MAX;
     int max_height = player_opts.display.screen_height ? player_opts.display.screen_height : INT_MAX;
     if (max_width == INT_MAX && max_height == INT_MAX) {
+        SDL_Rect usable_bounds;
         max_height = height;
+        // 没指定 -x/-y 时按视频原始尺寸开窗；4K 等大视频会超出屏幕，导致右上角 HUD 看不到，
+        // 所以把窗口限制在主显示器可用区域内（保持宽高比）。
+        if (SDL_GetDisplayUsableBounds(0, &usable_bounds) == 0) {
+            max_width  = FFMIN(width, usable_bounds.w);
+            max_height = FFMIN(height, usable_bounds.h);
+        }
     }
     calculate_display_rect(&rect, 0, 0, max_width, max_height, width, height, sar);
     player_opts.display.default_width  = rect.w;
@@ -318,6 +326,20 @@ int video_open(VideoState *is)
     return 0;
 }
 
+/**
+ * @brief 让渲染坐标继续使用窗口逻辑点：HiDPI 下渲染输出是物理像素，按 物理/逻辑 比例设置缩放
+ */
+static void apply_logical_render_scale(void)
+{
+    int window_w, window_h, output_w, output_h;
+
+    SDL_GetWindowSize(window, &window_w, &window_h);
+    if (window_w <= 0 || window_h <= 0 || SDL_GetRendererOutputSize(renderer, &output_w, &output_h) != 0) {
+        return;
+    }
+    SDL_RenderSetScale(renderer, (float)output_w / window_w, (float)output_h / window_h);
+}
+
 /* display the current picture, if any */
 void video_display(VideoState *is)
 {
@@ -325,6 +347,7 @@ void video_display(VideoState *is)
         video_open(is);
     }
 
+    apply_logical_render_scale();
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     if (is->audio_track.st && is->display.show_mode != SHOW_MODE_VIDEO) {
@@ -332,5 +355,6 @@ void video_display(VideoState *is)
     } else if (is->video_track.st) {
         video_image_display(is);
     }
+    hud_render(is);   // HUD 叠在视频和字幕之上
     SDL_RenderPresent(renderer);
 }

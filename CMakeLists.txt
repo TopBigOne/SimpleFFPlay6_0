@@ -34,6 +34,27 @@ endforeach()
 # 用 SDL2 自带的 CMake 配置查找（brew install sdl2 会装好），不写死 Cellar 里的版本号路径
 find_package(SDL2 REQUIRED CONFIG HINTS /opt/homebrew /usr/local)
 
+# ---------------- SDL2_ttf（可选，调试 HUD 用） ----------------
+# brew install sdl2_ttf；先找它自带的 CMake 配置，找不到再用 pkg-config。
+# 都找不到也能编译，只是 -hud / i 键的统计面板不可用
+find_package(SDL2_ttf CONFIG QUIET HINTS /opt/homebrew /usr/local)
+if(TARGET SDL2_ttf::SDL2_ttf)
+    set(HUD_TTF_TARGET SDL2_ttf::SDL2_ttf)
+else()
+    find_package(PkgConfig QUIET)
+    if(PKG_CONFIG_FOUND)
+        pkg_check_modules(SDL2_TTF_PC QUIET IMPORTED_TARGET SDL2_ttf)
+        if(SDL2_TTF_PC_FOUND)
+            set(HUD_TTF_TARGET PkgConfig::SDL2_TTF_PC)
+        endif()
+    endif()
+endif()
+if(HUD_TTF_TARGET)
+    message(STATUS "SDL2_ttf found: debug HUD enabled")
+else()
+    message(STATUS "SDL2_ttf not found: debug HUD disabled (brew install sdl2_ttf)")
+endif()
+
 # src：模块之间统一写 #include "pipeline/packet_queue.h" 这种带目录的路径
 # src/fftools：FFmpeg fftools 自带的 cmdutils / opt_common / config.h，
 #              以及 FFmpeg 不对外安装的两个内部头文件 libavutil/getenv_utf8.h、libavutil/libm.h
@@ -132,6 +153,8 @@ set(SOURCE_FILES
         src/ui/sdl_context.c
         src/ui/event_loop.h
         src/ui/event_loop.c
+        src/ui/hud.h
+        src/ui/hud.c
 
         # 入口：命令行选项、main
         src/app/ffplay_options.h
@@ -146,6 +169,10 @@ target_link_libraries(SimpleFFPlay6_0
         ${FFMPEG_LIBRARIES}
         SDL2::SDL2
 )
+if(HUD_TTF_TARGET)
+    target_link_libraries(SimpleFFPlay6_0 ${HUD_TTF_TARGET})
+    target_compile_definitions(SimpleFFPlay6_0 PRIVATE HAVE_SDL2_TTF=1)
+endif()
 
 # FFmpeg dylib 的 install name 是 @rpath/xxx.dylib，运行时按这里的 rpath 去 FFMPEG_PREFIX/lib 找
 set_target_properties(SimpleFFPlay6_0 PROPERTIES BUILD_RPATH "${FFMPEG_PREFIX}/lib")

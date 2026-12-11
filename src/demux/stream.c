@@ -376,6 +376,7 @@ VideoState *stream_open(const char *filename,
         goto fail;
     }
 
+    hud_counters_init(&is->hud);
     init_clock(&is->sync.vidclk, &is->video_track.packetq.serial);
     init_clock(&is->sync.audclk, &is->audio_track.packetq.serial);
     init_clock(&is->sync.extclk, &is->sync.extclk.serial);

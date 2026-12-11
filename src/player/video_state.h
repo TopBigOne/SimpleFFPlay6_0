@@ -17,6 +17,7 @@
 #include "live/live_latency.h"
 #include "live/audio_smooth.h"
 #include "live/live_metrics.h"
+#include "ui/hud.h"
 
 /**
  * @brief 一组音频参数：采样率、声道布局、采样格式，以及推导出的帧大小和每秒字节数
@@ -240,4 +241,5 @@ typedef struct VideoState {
     CorruptFreezeState freeze;          ///< -freeze_on_corrupt：损坏冻结
     WatchdogState watchdog;             ///< 低延迟模式：看门狗
     LiveMetrics metrics;                ///< -metrics_file：运行指标
+    HudCounters hud;                    ///< 调试 HUD（-hud / i 键）用的计数器
 } VideoState;

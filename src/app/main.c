@@ -65,7 +65,8 @@ static void init_sdl_subsystems(void) {
  * @return SDL_WindowFlags 的组合；窗口先隐藏，拿到视频尺寸后再显示
  */
 static int get_window_flags_from_options(void) {
-    int flags = SDL_WINDOW_HIDDEN;
+    // ALLOW_HIGHDPI：Retina 屏上按物理像素出图，HUD 文字才清晰；布局仍按逻辑点算（见 video_display 的 SDL_RenderSetScale）
+    int flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_ALLOW_HIGHDPI;
 
     if (player_opts.display.alwaysontop) {
 #if SDL_VERSION_ATLEAST(2,0,5)
