@@ -1,164 +1,229 @@
 # SimpleFFPlay6.0
 
-基于 FFmpeg 6.0 的独立 ffplay 播放器，使用 CMake 管理，支持 CLion 断点调试。
+把 FFmpeg 6.0 的 `fftools/ffplay.c` 移植成独立的 CMake 项目，可以在 CLion 里断点调试。原来 3766 行的单文件按职责拆成了多个模块。在 ffplay 原有功能之外，面向**安防直播**补了低延迟和可靠性：
 
-## 目标
+| 能力 | 选项 | 效果 | 借鉴 |
+|---|---|---|---|
+| VideoToolbox 硬解 | `-hwaccel`（默认开） | Mac 上视频默认硬解，失败自动退回软解 | — |
+| 低延迟直播（追帧） | `-lowlatency` | 稳态额外延迟约 50~70ms（原版约 1 秒），卡顿后约 3 秒回落 | WebRTC |
+| 断线重连 / 首次连接重试 | `-live_reconnect` | 断线后按 0/1/2/3/4/5 秒退避重试，恢复后自动续播 | ExoPlayer、ijkplayer |
+| 丢包不花屏 | `-freeze_on_corrupt` | 丢包时停在最后一个好帧，等关键帧恢复 | WebRTC |
+| 看门狗 | 随 `-lowlatency` 开启 | 解码器卡死时逐级自动恢复 | WebRTC |
+| 音频衔接 | `-audio_smooth` | 断音、跳变处淡入淡出，咔哒声从每秒约 13 次降到 0 | WebRTC NetEq |
+| 运行指标 | `-metrics_file` | 每 N 秒一行 JSON：帧率、码率、延迟分位、冻结、重连等 | WebRTC getStats |
 
-将 FFmpeg 6.0 源码中的 `fftools/ffplay.c` 移植为独立可编译、可调试的项目。
+详细的设计、数据和取舍见下面的[文档导航](#文档导航)。
 
-## 项目来源
+---
 
-| 文件 | 来源路径 |
-|------|---------|
-| `ffplay.c` | `/Users/dev/Documents/AV/FFmpeg-6.0/fftools/ffplay.c` |
-| `cmdutils.c/h` | `/Users/dev/Documents/AV/FFmpeg-6.0/fftools/cmdutils.c` |
-| `opt_common.c/h` | `/Users/dev/Documents/AV/FFmpeg-6.0/fftools/opt_common.c` |
-| `config.h` | 需根据本机编译环境手动生成/适配 |
+## 快速开始
 
-参考老项目：`/Users/dev/Documents/AV/W_3/Study-FFmpeg-Principle/start_read_ffplay`（基于 FFmpeg 4.4）
+### 1. 依赖
 
-## 环境依赖
+| 依赖 | 版本 | 说明 |
+|---|---|---|
+| FFmpeg | 6.0 | 需要本机编译的 macOS 动态库（只需要安装目录，不需要源码） |
+| SDL2 | 2.x | `brew install sdl2` |
+| CMake | >= 4.0 | CLion 自带的即可 |
 
-| 依赖 | 版本 | 本机路径 |
-|------|------|---------|
-| FFmpeg | 6.0（需本机编译 macOS 版本） | 源码：`/Users/dev/Documents/AV/FFmpeg-6.0/` |
-| SDL2 | 2.32.8 | `/opt/homebrew/Cellar/sdl2/2.32.8` |
-| CMake | >= 4.3 | - |
-| CLion | - | 用于调试 |
-
-> **注意**：当前本机 FFmpeg 6.0 仅编译了 Android arm64-v8a 静态库，尚未编译 macOS 动态库。
-> 已安装的 `/usr/local/ffmpeg/4.4` 是 FFmpeg 4.4 版本，不适用于本项目。
-
-## 编译 FFmpeg 6.0（macOS）
+### 2. 编译 FFmpeg 6.0（macOS）
 
 ```bash
-cd /Users/dev/Documents/AV/FFmpeg-6.0
-
-# 清理之前的 Android 交叉编译配置
-make clean
-
-# 配置 macOS 本机编译，安装到独立目录避免与 4.4 冲突
+cd FFmpeg-6.0
 ./configure \
-  --prefix=/usr/local/ffmpeg/6.0 \
-  --enable-shared \
-  --disable-static \
-  --enable-gpl \
-  --enable-debug=3 \
-  --disable-optimizations \
-  --disable-stripping
-
-make -j$(sysctl -n hw.ncpu)
-make install
+  --prefix=<安装目录> \
+  --enable-shared --disable-static --enable-gpl \
+  --install-name-dir='@rpath' \
+  --enable-debug=3 --disable-optimizations --disable-stripping
+make -j$(sysctl -n hw.ncpu) && make install
 ```
 
-> `--enable-debug=3 --disable-optimizations --disable-stripping` 是调试关键，确保符号表完整、代码不被优化。
+- `--install-name-dir='@rpath'`：让 dylib 不记绝对路径，安装目录挪了也能运行（否则会报 `dyld: Library not loaded`）。原因和检查方法见 [no-hardcoded-paths skill](.claude/skills/no-hardcoded-paths/SKILL.md)。
+- `--enable-debug=3 --disable-optimizations --disable-stripping`：保留完整符号、不优化，方便单步跟进 FFmpeg 内部。
+
+### 3. 指定 FFmpeg 安装目录
+
+项目里库的位置只从 `FFMPEG_PREFIX` 一个变量来，三选一：
+
+- CLion → Settings → Build, Execution, Deployment → CMake → **CMake options** 填 `-DFFMPEG_PREFIX=<安装目录>`
+- 设置环境变量 `FFMPEG_PREFIX`
+- 改 [CMakeLists.txt](CMakeLists.txt) 里的默认值
+
+路径不对时 CMake 会直接报错提示。FFmpeg 库用 `find_library(... NO_DEFAULT_PATH)` 只在 `FFMPEG_PREFIX/lib` 里找，避免误链到系统里的其他 FFmpeg 版本。SDL2 用 `find_package(SDL2 CONFIG)` 自动查找。
+
+### 4. 编译与运行
+
+```bash
+cmake -S . -B cmake-build-debug && cmake --build cmake-build-debug -j8
+
+# 本地文件
+cmake-build-debug/SimpleFFPlay6_0 -x 800 video.mp4
+
+# 安防摄像头：低延迟 + RTSP 走 TCP + 状态行 + 运行指标
+cmake-build-debug/SimpleFFPlay6_0 -lowlatency -rtsp_transport tcp -stats -metrics_file cam.jsonl rtsp://<摄像头地址>
+```
+
+> 如果 shell 里设置了其他项目的 `LDFLAGS` / `CPPFLAGS`（比如 Qt），首次 configure 时它们会被写进 CMake 缓存。可以用 `env -u LDFLAGS -u CPPFLAGS cmake ...` 排除。
+
+---
+
+## 命令行选项
+
+ffplay 原有选项全部保留（`-h` 查看）。新增的选项：
+
+| 选项 | 默认 | 作用 |
+|---|---|---|
+| `-hwaccel` / `-nohwaccel` | 开 | VideoToolbox 硬解 |
+| `-lowlatency` | 关 | 低延迟直播模式总开关：视频做主时钟、按截止时间显示 / 丢帧、积压过多跳关键帧 |
+| `-latency_min` / `-latency_max` | 30 / 300（ms） | 目标延迟范围；积压超过上限的 2 倍时跳到下一个关键帧 |
+| `-live_reconnect` | 跟随 `-lowlatency` | 断线重连与首次连接重试 |
+| `-reconnect_max` | 6 | 连续无进展的最大重试次数，0 = 无限 |
+| `-freeze_on_corrupt` | 跟随 `-lowlatency` | 丢包不花屏 |
+| `-audio_smooth` | 跟随 `-lowlatency` | 音频衔接（淡入淡出） |
+| `-metrics_file` / `-metrics_interval` | 不输出 / 5 秒 | 运行指标，每行一个 JSON，退出时写汇总 |
+
+"跟随 `-lowlatency`" 的选项默认值为 -1：开了 `-lowlatency` 就开，也可以单独用 1 / 0 强制开关。
+
+`-stats` 状态行在低延迟模式下会多出这些字段：
+
+| 字段 | 含义 |
+|---|---|
+| `lag` | 当前画面比"最顺利情况"晚多少 |
+| `tgt` | 目标延迟 |
+| `jump` | 跳关键帧次数 |
+| `frz` | 损坏冻结次数 |
+| `wd` | 看门狗触发次数 |
+| `au` / `aw` / `ad` | 音频断音次数 / 等待播放时刻次数 / 落后被丢的帧数 |
+
+---
+
+## 文档导航
+
+| 文档 | 内容 | 适合 |
+|---|---|---|
+| [docs/live_streaming_tuning.md](docs/live_streaming_tuning.md) | 原版 ffplay 的调优常量逐个解释：延迟藏在哪、卡顿时谁等谁、外部时钟怎么追帧；不改代码时直播能调哪些参数 | **先读这篇**，理解原版 ffplay 为什么不适合直播 |
+| [docs/live_reference_ijkplayer_webrtc.md](docs/live_reference_ijkplayer_webrtc.md) | ijkplayer、WebRTC、ExoPlayer 分别怎么做抗卡顿、追帧、重连，以及移植到本项目的分阶段方案 | 想了解方案从哪来、为什么这样选 |
+| [docs/live_catchup_algorithm.md](docs/live_catchup_algorithm.md) | `-lowlatency` 追帧算法：base 与抖动估计、按截止时刻显示 / 丢帧、跳关键帧兜底、音频怎么跟上、丢包不花屏；附实测数据 | 改追帧逻辑前必读 |
+| [docs/live_reliability.md](docs/live_reliability.md) | 看门狗的判定和逐级恢复、抖动估计限幅、音频衔接与音画滞后、运行指标格式 | 排查卡死、断音、读指标 |
+| [docs/优化记录.md](docs/优化记录.md) | 每项优化的动机、做法、提交号和效果；新增选项汇总；提交时间线 | 按提交回溯改动 |
+| [docs/handoff.md](docs/handoff.md) | 交接说明：已完成的工作、怎么编译和测试、剩余任务、环境里的坑 | 接手项目时读 |
+| [docs/TODO.md](docs/TODO.md) | 按优先级排列的待办（P0：真实摄像头端到端延迟实测） | 决定下一步做什么 |
+| [tests/live/README.md](tests/live/README.md) | 故障注入测试集怎么跑：11 个场景、参数、输出 | 跑测试 |
+| [tests/具体测试流程.md](tests/具体测试流程.md) | 测试思路、测试源、工具、每个场景的步骤和判定标准 | 设计或补充测试场景 |
+
+推荐阅读顺序：`live_streaming_tuning` → `live_reference_ijkplayer_webrtc` → `live_catchup_algorithm` → `live_reliability`。
+
+---
 
 ## 项目结构
-
-原来 3766 行的 `ffplay.c` 已按职责拆成多个模块（目录分层参考 `rk_work/1_base_work/day8_qt_player/src`）。
-**函数体与原版逐行一致**，只做了三件事：去掉跨文件调用函数的 `static`、补头文件声明、把全局变量挪到对应模块。
-原版文件保留在 `origin/ffplay.c`（不参与编译），方便对照。
 
 ```
 SimpleFFPlay6.0/
 ├── CMakeLists.txt
-├── origin/ffplay.c                  # 原版 ffplay.c，仅供对照
+├── origin/ffplay.c                   # 原版 ffplay.c，不参与编译，仅供对照
+├── docs/                             # 设计文档（见"文档导航"）
+├── tests/live/                       # 直播故障注入测试集
+├── .claude/skills/                   # 开发约定（见"开发约定"）
 └── src/
-    ├── fftools/                     # FFmpeg 自带：cmdutils、opt_common、config.h（原样）
+    ├── fftools/                      # FFmpeg 自带：cmdutils、opt_common、config.h（原样）
     ├── common/
-    │   ├── ffplay_common.h          # FFmpeg/SDL 头文件、调优常量、同步/显示模式枚举
-    │   └── player_options.h/.c      # 命令行选项：全局 player_opts，按输入/显示/播放/解码/滤镜/直播分组
-    ├── pipeline/                    # 数据管线
-    │   ├── packet_queue.h/.c        # 压缩包队列（读线程 → 解码线程）
-    │   ├── frame_queue.h/.c         # 解码帧环形队列（解码线程 → 显示/声卡）
-    │   ├── decoder.h/.c             # 解码器封装 + 启停解码线程
-    │   └── decoder_context.h/.c     # 为流选解码器、按命令行选项打开 AVCodecContext
+    │   ├── ffplay_common.h           # FFmpeg/SDL 头文件、调优常量、同步/显示模式枚举
+    │   └── player_options.h/.c       # 命令行选项：全局 player_opts，按输入/流/显示/播放/解码/滤镜/直播分组
+    ├── pipeline/                     # 数据管线
+    │   ├── packet_queue.h/.c         # 压缩包队列（读线程 → 解码线程）
+    │   ├── frame_queue.h/.c          # 解码帧环形队列（解码线程 → 显示/声卡）
+    │   ├── decoder.h/.c              # 解码器封装、启停解码线程
+    │   └── decoder_context.h/.c      # 为流选解码器、按命令行选项打开 AVCodecContext
     ├── sync/
-    │   ├── clock.h/.c               # 播放时钟
-    │   └── av_sync.h/.c             # 主时钟选择、视频等待时间、音频采样补偿
+    │   ├── clock.h/.c                # 播放时钟
+    │   └── av_sync.h/.c              # 主时钟选择、视频等待时间、音频采样补偿
     ├── player/
-    │   ├── video_state.h            # VideoState 总状态，按功能拆成输入、读线程、每路流、音频输出、显示等子结构体
-    │   └── player_control.h/.c      # seek、暂停、静音、音量、逐帧、全屏、章节
+    │   ├── video_state.h             # VideoState 总状态，按功能拆成输入、读线程、每路流、音频输出、显示等子结构体
+    │   └── player_control.h/.c       # seek、暂停、静音、音量、逐帧、全屏、章节
     ├── demux/
-    │   ├── read_thread.h/.c         # 读线程：读包循环，av_read_frame 分发包、处理 seek/暂停/循环
-    │   ├── input_open.h/.c          # 打开输入（首次连接）、选流、开流
-    │   └── stream.h/.c              # stream_open/close、打开/关闭单个流、切换流
-    ├── live/                        # 低延迟直播
-    │   ├── live_latency.h/.c        # 延迟估计（借鉴 WebRTC）
-    │   ├── audio_smooth.h/.c        # 音频衔接：消除断音、跳变时的爆音（借鉴 WebRTC NetEq）
-    │   ├── live_metrics.h/.c        # 运行指标（-metrics_file）
-    │   ├── live_reconnect.h/.c      # 断线重连（同 ExoPlayer 退避策略）
-    │   └── live_watchdog.h/.c       # 看门狗：画面卡死时逐级恢复
+    │   ├── read_thread.h/.c          # 读线程：读包、分发到各流队列，处理 seek / 暂停 / 循环 / 读错误
+    │   ├── input_open.h/.c           # 打开输入（首次连接）、选流、开流
+    │   └── stream.h/.c               # stream_open/close、打开/关闭单个流、切换流
+    ├── live/                         # 低延迟直播
+    │   ├── live_latency.h/.c         # 延迟估计：base、抖动、目标延迟、截止时刻（借鉴 WebRTC）
+    │   ├── audio_smooth.h/.c         # 音频衔接：断音、跳变处淡入淡出（借鉴 WebRTC NetEq）
+    │   ├── live_metrics.h/.c         # 运行指标（-metrics_file）
+    │   ├── live_reconnect.h/.c       # 断线重连（ExoPlayer 退避策略）
+    │   └── live_watchdog.h/.c        # 看门狗：画面卡死时逐级恢复
     ├── audio/
-    │   ├── audio_decoder_thread.h/.c # 音频解码线程
-    │   └── audio_output.h/.c        # SDL 音频设备、回调、重采样、更新音频时钟
+    │   ├── audio_decoder_thread.h/.c # 音频解码线程（含音频滤镜）
+    │   └── audio_output.h/.c         # SDL 音频设备、回调、重采样、更新音频时钟
     ├── video/
-    │   ├── video_decoder_thread.h/.c # 视频解码线程
-    │   ├── video_refresh.h/.c       # 显示调度：何时显示/丢弃哪一帧
-    │   ├── video_render.h/.c        # 纹理上传、视频/字幕绘制、窗口
-    │   ├── audio_visualizer.h/.c    # 波形 / 频谱显示
-    │   ├── videotoolbox_hwaccel.h/.c # VideoToolbox 硬解（macOS），硬解不可用时退回软解
-    │   └── sdl_texture_format.h     # AVPixelFormat ↔ SDL 纹理格式对照表
+    │   ├── video_decoder_thread.h/.c # 视频解码线程（含损坏冻结、视频滤镜）
+    │   ├── video_refresh.h/.c        # 显示调度：何时显示 / 丢弃哪一帧、状态行
+    │   ├── video_render.h/.c         # 纹理上传、视频 / 字幕绘制、窗口
+    │   ├── audio_visualizer.h/.c     # 波形 / 频谱显示
+    │   ├── videotoolbox_hwaccel.h/.c # VideoToolbox 硬解，不可用时退回软解
+    │   └── sdl_texture_format.h      # AVPixelFormat ↔ SDL 纹理格式对照表
     ├── subtitle/subtitle_thread.h/.c # 字幕解码线程
-    ├── filter/av_filters.h/.c       # 音视频滤镜图（CONFIG_AVFILTER）
+    ├── filter/av_filters.h/.c        # 音视频滤镜图（CONFIG_AVFILTER）
     ├── ui/
-    │   ├── sdl_context.h/.c         # window / renderer / audio_dev 句柄
-    │   └── event_loop.h/.c          # 主事件循环、键鼠处理、退出清理
+    │   ├── sdl_context.h/.c          # window / renderer / audio_dev 句柄
+    │   └── event_loop.h/.c           # 主事件循环、键鼠处理、退出清理
     └── app/
-        ├── ffplay_options.h/.c      # 命令行选项表、帮助信息
-        └── main.c                   # 入口
+        ├── ffplay_options.h/.c       # 命令行选项表、帮助信息
+        └── main.c                    # 入口
 ```
 
-线程关系：
+和原版 ffplay.c 相比，模块里的代码做了这些调整：
+- 拆出的大函数（`read_thread`、`video_refresh`、`event_loop`、`audio_decode_frame` 等）按职责分成了多个 static 函数，`goto` 改为返回值或枚举。
+- 散落的全局变量收进了结构体：选项在 `player_opts`，播放状态在 `VideoState` 的子结构体里。
+- 控制语句统一带 `{}`。
+
+每次重构都和重构前的版本做过回归对比，行为一致。想对照原版逻辑时看 `origin/ffplay.c`。
+
+### 线程关系
 
 ```
-main 线程:   main → stream_open → event_loop ⟲ (video_refresh → video_display)
-read_thread:  av_read_frame → audioq / videoq / subtitleq
-audio_thread / video_thread / subtitle_thread:  PacketQueue → Decoder → sampq / pictq / subpq
-SDL 音频线程: sdl_audio_callback → audio_decode_frame(sampq) → 声卡，更新 audclk
+main 线程      main → stream_open → event_loop ⟲（video_refresh → video_display）
+read_thread    av_read_frame → audio_track / video_track / subtitle_track 的 packetq
+解码线程       audio_thread / video_thread / subtitle_thread：packetq → Decoder → frameq
+SDL 音频线程   sdl_audio_callback → audio_decode_frame（audio_track.frameq）→ 声卡，更新 audclk
 ```
 
-## 换电脑怎么配置
+---
 
-项目**不依赖 FFmpeg 源码**，只需要：
+## 测试
 
-1. **FFmpeg 6.0 的安装目录**（`make install` 的 `--prefix`，里面有 `include/` 和 `lib/`）
-2. **SDL2**：`brew install sdl2`（CMake 用 `find_package(SDL2)` 自动找到，不写死版本号路径）
+```bash
+# 直播故障注入（11 个场景，约 4 分钟，会弹窗口，需在桌面会话里运行）
+python3 -I tests/live/run_live_tests.py
+python3 -I tests/live/run_live_tests.py --only clean,stall_6s   # 只跑部分场景
+python3 -I tests/live/run_live_tests.py --nohwaccel             # 软解
 
-FFmpeg 安装目录通过 `FFMPEG_PREFIX` 指定，三选一：
-
-- CLion → Settings → Build, Execution, Deployment → CMake → **CMake options** 填 `-DFFMPEG_PREFIX=/your/ffmpeg6`
-- 设置环境变量 `FFMPEG_PREFIX`
-- 直接改 [CMakeLists.txt](CMakeLists.txt) 里的默认值
-
-路径不对时，CMake 会直接报错并提示。
-
-> FFmpeg 库用 `find_library(... NO_DEFAULT_PATH)` 只在 `FFMPEG_PREFIX/lib` 里找，得到完整路径再链接，避免误链到系统里的 FFmpeg 4.4。
->
-> `cmdutils.c` 用到两个 FFmpeg 不对外安装的内部头文件 `libavutil/getenv_utf8.h`、`libavutil/libm.h`，
-> 已拷贝到 `src/fftools/libavutil/`（仅把其中 `#include "mem.h"` 这类相对路径改成了 `"libavutil/mem.h"`）。
-
-## 移植步骤
-
-1. **编译 FFmpeg 6.0 macOS 动态库**（见上方）
-2. **复制源文件**：从 `FFmpeg-6.0/fftools/` 复制 `ffplay.c`、`cmdutils.c/h`、`opt_common.c/h`
-3. **生成 config.h**：从 FFmpeg 编译目录提取，或参考老项目手动适配
-4. **修改 CMakeLists.txt**：配置 FFmpeg 6.0 和 SDL2 的头文件、库路径
-5. **处理编译错误**：FFmpeg 6.0 相比 4.4 有 API 变化，需逐个修复
-6. **CLion 调试**：打开项目，设置运行参数（如 `-i input.mp4`），断点调试
-
-## FFmpeg 6.0 vs 4.4 注意事项
-
-- FFmpeg 6.0 的 `fftools/` 新增了 `opt_common.c/h`，将通用选项从 `cmdutils` 中拆分
-- 部分 API 有 deprecation 或签名变化，移植时需注意编译警告
-- `config.h` 内容与编译选项强相关，不能直接复用 4.4 版本
-
-## 调试参数示例
-
+# 音频咔哒 / 断音 A/B 对比
+tests/live/audio_ab.sh clean_on --
+tests/live/audio_ab.sh clean_off -- -noaudio_smooth
 ```
--x 800 -i "/path/to/video.mp4"
--an -x 400 -i "/path/to/video.mp4"    # 不解码音频
-```
+
+测试专用的环境变量：
+
+| 变量 | 作用 |
+|---|---|
+| `SIMPLEFFPLAY_TEST_STALL_DECODER_AT=<秒>` | 启动这么多秒后让视频解码线程卡住，用来验证看门狗 |
+| `SIMPLEFFPLAY_TEST_AUDIO_DUMP=<文件>` | 把送给声卡的 PCM 写到文件（头 12 字节：`SFPA` + 采样率 + 声道数）；重构时可以用来对比新旧版本的音频输出 |
+
+---
+
+## 开发约定
+
+项目约定写在 Claude Code 的 skill 里，人工开发时也按这些规则来：
+
+- [code-conventions](.claude/skills/code-conventions/SKILL.md)：命名必须见名知意；注释用 Doxygen（`@brief` / `@param[in|out]` / `@return` / `@note`）；控制语句一律带 `{}`；重构后先删掉旧的可执行文件再编译，并和重构前的版本对比回归。
+- [no-hardcoded-paths](.claude/skills/no-hardcoded-paths/SKILL.md)：不写死目录。库的位置只从 `FFMPEG_PREFIX` 来，dylib 的 install name 用 `@rpath`，并给出检查方法和修复脚本。
+
+---
+
+## 移植背景
+
+- 源文件来自 FFmpeg 6.0 的 `fftools/`：`ffplay.c`、`cmdutils.c/h`、`opt_common.c/h`。`config.h` 按本机编译环境适配。
+- `cmdutils.c` 用到 FFmpeg 不对外安装的两个内部头文件 `libavutil/getenv_utf8.h`、`libavutil/libm.h`，已拷贝到 `src/fftools/libavutil/`，只把 `#include "mem.h"` 这类相对路径改成了 `"libavutil/mem.h"`。
+- 和 4.4 相比：6.0 的 `fftools/` 新增了 `opt_common.c/h`，通用选项从 `cmdutils` 中拆了出来；部分 API 有废弃或签名变化；`config.h` 和编译选项强相关，不能复用 4.4 的。
 
 ## 参考资料
 
