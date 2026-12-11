@@ -12,7 +12,7 @@ set(CMAKE_C_STANDARD 99)
 if(DEFINED ENV{FFMPEG_PREFIX})
     set(_ffmpeg_prefix_default "$ENV{FFMPEG_PREFIX}")
 else()
-    set(_ffmpeg_prefix_default "/Users/dev/Documents/AV/FFmpeg-6.0/install_macos")
+    set(_ffmpeg_prefix_default "/Users/dev/Documents/AV/third_lib/FFmpeg-6.0/install_macos")
 endif()
 set(FFMPEG_PREFIX "${_ffmpeg_prefix_default}" CACHE PATH "FFmpeg 6.0 安装目录（含 include/ 和 lib/）")
 
@@ -136,3 +136,6 @@ target_link_libraries(SimpleFFPlay6_0
         ${FFMPEG_LIBRARIES}
         SDL2::SDL2
 )
+
+# FFmpeg dylib 的 install name 是 @rpath/xxx.dylib，运行时按这里的 rpath 去 FFMPEG_PREFIX/lib 找
+set_target_properties(SimpleFFPlay6_0 PROPERTIES BUILD_RPATH "${FFMPEG_PREFIX}/lib")
