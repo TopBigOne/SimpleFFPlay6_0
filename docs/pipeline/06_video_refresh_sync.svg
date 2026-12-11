@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="760" viewBox="0 0 1180 760">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .red{fill:#dc2626}
+    .grn{fill:#15803d}
+    .pur{fill:#7c3aed}
+  </style>
+  <rect width="1180" height="760" fill="#ffffff"/>
+  <text x="20" y="34" class="h">video_refresh：每一轮决定"队首这帧现在画不画"，音画同步就藏在 delay 里</text>
+
+  <!-- left flow -->
+  <text x="20" y="62" class="t">advance_video_frame_queue()（video_refresh.c:254）</text>
+  <g>
+    <rect x="20" y="74" width="380" height="38" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="32" y="98" class="c">frame_queue_nb_remaining(pictq) == 0 ?</text>
+    <text x="410" y="98" class="s">是 → return（屏幕保持上一帧）</text>
+
+    <rect x="20" y="124" width="380" height="38" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="32" y="148" class="c">vp = peek()   lastvp = peek_last()</text>
+    <text x="410" y="140" class="s">vp = 待显示的队首帧</text>
+    <text x="410" y="156" class="s">lastvp = 屏幕上正显示的帧</text>
+
+    <rect x="20" y="174" width="380" height="38" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+    <text x="32" y="198" class="c">vp-&gt;serial != packetq.serial ?</text>
+    <text x="410" y="198" class="s red">是 → next() 丢旧帧，从头再来</text>
+
+    <rect x="20" y="224" width="380" height="38" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+    <text x="32" y="248" class="c">lastvp-&gt;serial != vp-&gt;serial ?</text>
+    <text x="410" y="248" class="s red">是 → frame_timer = now（新一代重新计时）</text>
+
+    <rect x="20" y="274" width="380" height="38" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="32" y="298" class="c">paused ?</text>
+    <text x="410" y="298" class="s">是 → return</text>
+
+    <rect x="20" y="324" width="380" height="54" rx="6" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+    <text x="32" y="346" class="c">last_duration = vp_duration(lastvp, vp)</text>
+    <text x="32" y="366" class="c">delay = compute_target_delay(last_duration)</text>
+    <text x="410" y="346" class="s">名义帧时长 = 两帧 pts 差</text>
+    <text x="410" y="366" class="s" fill="#db2777">按主时钟修正 → 见右图</text>
+
+    <rect x="20" y="390" width="380" height="38" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="32" y="414" class="c">now &lt; frame_timer + delay ?</text>
+    <text x="410" y="406" class="s grn">是 → WAIT：remaining_time = 差值</text>
+    <text x="410" y="422" class="s grn">主线程睡这么久再来（≤10ms）</text>
+
+    <rect x="20" y="440" width="380" height="54" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="32" y="462" class="c">frame_timer += delay  // 落后&gt;0.1s 则 = now</text>
+    <text x="32" y="482" class="c">set_clock(vidclk, vp-&gt;pts, vp-&gt;serial)</text>
+    <text x="410" y="470" class="s">确定要显示 vp，更新视频时钟</text>
+
+    <rect x="20" y="506" width="380" height="54" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="32" y="528" class="c">有下一帧 &amp;&amp; now &gt; frame_timer + vp时长</text>
+    <text x="32" y="548" class="c">&amp;&amp; 允许 framedrop ?</text>
+    <text x="410" y="528" class="s red">是 → DROP：vp 也已经过期了，</text>
+    <text x="410" y="544" class="s red">next() 丢掉，从头再来（frame_drops_late++）</text>
+
+    <rect x="20" y="572" width="380" height="38" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+    <text x="32" y="596" class="c">frame_queue_next(); force_refresh = 1</text>
+    <text x="410" y="588" class="s">keep_last：vp 变成"上一帧"留在 rindex</text>
+
+    <rect x="20" y="622" width="380" height="54" rx="6" fill="#ddd6fe" stroke="#7c3aed" stroke-width="2"/>
+    <text x="32" y="644" class="c">video_display() → peek_last() 取帧</text>
+    <text x="32" y="664" class="c">upload_texture → SDL_RenderPresent</text>
+    <text x="410" y="648" class="s">真正画到屏幕（video_render.c:259）</text>
+  </g>
+  <g stroke="#374151" stroke-width="1.2">
+    <line x1="210" y1="112" x2="210" y2="122" marker-end="url(#arr)"/>
+    <line x1="210" y1="162" x2="210" y2="172" marker-end="url(#arr)"/>
+    <line x1="210" y1="212" x2="210" y2="222" marker-end="url(#arr)"/>
+    <line x1="210" y1="262" x2="210" y2="272" marker-end="url(#arr)"/>
+    <line x1="210" y1="312" x2="210" y2="322" marker-end="url(#arr)"/>
+    <line x1="210" y1="378" x2="210" y2="388" marker-end="url(#arr)"/>
+    <line x1="210" y1="428" x2="210" y2="438" marker-end="url(#arr)"/>
+    <line x1="210" y1="494" x2="210" y2="504" marker-end="url(#arr)"/>
+    <line x1="210" y1="560" x2="210" y2="570" marker-end="url(#arr)"/>
+    <line x1="210" y1="610" x2="210" y2="620" marker-end="url(#arr)"/>
+  </g>
+  <text x="20" y="704" class="s">-lowlatency 时，delay / WAIT / DROP 这三步换成按截止时间 render_time = pts + base + target 判断</text>
+  <text x="20" y="722" class="s">（decide_frame_action_by_render_deadline），估计没就绪时退回到这张图的规则。</text>
+
+  <!-- right: compute_target_delay -->
+  <rect x="680" y="50" width="480" height="696" rx="10" fill="#fdf2f8" stroke="#db2777"/>
+  <text x="696" y="76" class="t">compute_target_delay()（av_sync.c:60）</text>
+  <text x="696" y="100" class="c">diff = get_clock(vidclk) - get_master_clock()</text>
+  <text x="696" y="118" class="c">threshold = clamp(delay, 0.04, 0.1)</text>
+  <text x="696" y="140" class="s">diff &lt; 0：画面落后于声音；diff &gt; 0：画面跑在声音前面</text>
+  <text x="696" y="158" class="s">视频是主时钟、diff 为 NAN（时钟过期）或 |diff| 太大时不修正</text>
+
+  <!-- scale: 1.5px per ms; origin x=760 -->
+  <g transform="translate(0,180)">
+    <text x="696" y="14" class="t">例：25fps，名义 delay = 40ms</text>
+
+    <text x="696" y="44" class="t red">A. diff = -60ms（画面慢了）</text>
+    <text x="696" y="62" class="s">diff ≤ -threshold → delay = max(0, delay + diff) = 0</text>
+    <line x1="760" y1="80" x2="1120" y2="80" stroke="#9ca3af"/>
+    <rect x="760" y="72" width="60" height="16" fill="#e5e7eb" stroke="#9ca3af"/>
+    <text x="826" y="85" class="s">原 40ms</text>
+    <line x1="760" y1="66" x2="760" y2="96" stroke="#dc2626" stroke-width="3"/>
+    <text x="696" y="85" class="c">ft</text>
+    <text x="770" y="110" class="s red">delay = 0：下一帧立刻上，追赶声音；还追不上会被 DROP</text>
+
+    <text x="696" y="150" class="t grn">B. diff = +10ms（在阈值内）</text>
+    <text x="696" y="168" class="s">|diff| &lt; threshold → delay 不变 = 40ms</text>
+    <line x1="760" y1="186" x2="1120" y2="186" stroke="#9ca3af"/>
+    <rect x="760" y="178" width="60" height="16" fill="#86efac" stroke="#15803d"/>
+    <text x="696" y="191" class="c">ft</text>
+    <text x="826" y="191" class="s">40ms，正常节奏</text>
+
+    <text x="696" y="232" class="t pur">C. diff = +60ms（画面快了），delay ≤ 0.1</text>
+    <text x="696" y="250" class="s">diff ≥ threshold → delay = 2 × delay = 80ms</text>
+    <line x1="760" y1="268" x2="1120" y2="268" stroke="#9ca3af"/>
+    <rect x="760" y="260" width="120" height="16" fill="#c4b5fd" stroke="#7c3aed"/>
+    <text x="696" y="273" class="c">ft</text>
+    <text x="886" y="273" class="s">80ms：上一帧多停一帧，等声音</text>
+
+    <text x="696" y="314" class="t pur">D. 低帧率 5fps（delay = 200ms），diff = +60ms</text>
+    <text x="696" y="332" class="s">delay &gt; 0.1 → delay = delay + diff = 260ms（只多等差值）</text>
+    <line x1="760" y1="350" x2="1150" y2="350" stroke="#9ca3af"/>
+    <rect x="760" y="342" width="300" height="16" fill="#e5e7eb" stroke="#9ca3af"/>
+    <rect x="1060" y="342" width="90" height="16" fill="#c4b5fd" stroke="#7c3aed"/>
+    <text x="696" y="355" class="c">ft</text>
+    <text x="1000" y="376" class="s">200 + 60 = 260ms</text>
+
+    <text x="696" y="414" class="s">ft = frame_timer（上一帧开始显示的时刻），一格 1.5px = 1ms</text>
+  </g>
+
+  <text x="696" y="630" class="t">反过来：音频不是主时钟时</text>
+  <text x="696" y="652" class="s">-sync video / -sync ext 时，synchronize_audio（av_sync.c:93）</text>
+  <text x="696" y="670" class="s">算 audclk - 主时钟 的平均差，让 swr 多 / 少输出采样</text>
+  <text x="696" y="688" class="s">（最多 ±10%），音频慢慢被拉回主时钟。</text>
+  <text x="696" y="716" class="s">默认音频是主时钟：声卡按自己的节奏要数据，</text>
+  <text x="696" y="734" class="s">音频从不等待，只有视频去追它。</text>
+</svg>

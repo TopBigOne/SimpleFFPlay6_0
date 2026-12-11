@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="660" viewBox="0 0 1160 660">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .red{fill:#dc2626}
+    .grn{fill:#15803d}
+    .pur{fill:#7c3aed}
+    .ptr{font-family:Menlo,Consolas,monospace;font-size:11px;font-weight:600}
+  </style>
+  <rect width="1160" height="660" fill="#ffffff"/>
+  <text x="20" y="34" class="h">FrameQueue pictq（frame_queue.c）：3 格环形缓冲 ＋ keep_last，"屏幕上那帧"也住在队列里</text>
+  <text x="20" y="56" class="s">绿 = 已解码待显示；紫 = 已显示、正在屏幕上（rindex_shown=1 时 rindex 指着它）；灰 = 空槽。video_display() 画的永远是 peek_last() = queue[rindex]。</text>
+
+  <!-- Row template: label x=20, slots x=330 + i*110, notes x=690 -->
+  <!-- S1 -->
+  <g transform="translate(0,80)">
+    <rect x="20" y="0" width="1120" height="118" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="34" y="26" class="t">① 解码线程 push 了 F1</text>
+    <text x="34" y="46" class="c">peek_writable → 填 → push</text>
+    <text x="34" y="66" class="c">size=1 rindex=0 shown=0</text>
+    <text x="34" y="86" class="c">nb_remaining = 1</text>
+    <rect x="330" y="30" width="96" height="44" rx="6" fill="#bbf7d0" stroke="#15803d"/><text x="378" y="57" text-anchor="middle" class="t">F1</text>
+    <rect x="440" y="30" width="96" height="44" rx="6" fill="#f3f4f6" stroke="#9ca3af"/>
+    <rect x="550" y="30" width="96" height="44" rx="6" fill="#f3f4f6" stroke="#9ca3af"/>
+    <text x="378" y="22" text-anchor="middle" class="s">[0]</text><text x="488" y="22" text-anchor="middle" class="s">[1]</text><text x="598" y="22" text-anchor="middle" class="s">[2]</text>
+    <text x="378" y="94" text-anchor="middle" class="ptr red">rindex</text>
+    <text x="378" y="108" text-anchor="middle" class="ptr grn">peek()</text>
+    <text x="488" y="94" text-anchor="middle" class="ptr" fill="#2563eb">windex</text>
+    <text x="690" y="40" class="s">还没有东西显示过，屏幕上什么都没有。</text>
+    <text x="690" y="60" class="s">video_refresh 只能看到 peek()=F1，lastvp 也是 F1，</text>
+    <text x="690" y="80" class="s">到时刻后选中它显示。</text>
+  </g>
+
+  <!-- S2 -->
+  <g transform="translate(0,208)">
+    <rect x="20" y="0" width="1120" height="118" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="34" y="26" class="t">② 显示 F1：frame_queue_next</text>
+    <text x="34" y="46" class="s">keep_last 且 shown=0 → 只把</text>
+    <text x="34" y="66" class="c">rindex_shown = 1，不移动不释放</text>
+    <text x="34" y="86" class="c">size=1 nb_remaining = 0</text>
+    <rect x="330" y="30" width="96" height="44" rx="6" fill="#ddd6fe" stroke="#7c3aed" stroke-width="2"/><text x="378" y="57" text-anchor="middle" class="t">F1 在屏</text>
+    <rect x="440" y="30" width="96" height="44" rx="6" fill="#f3f4f6" stroke="#9ca3af"/>
+    <rect x="550" y="30" width="96" height="44" rx="6" fill="#f3f4f6" stroke="#9ca3af"/>
+    <text x="378" y="94" text-anchor="middle" class="ptr red">rindex</text>
+    <text x="378" y="108" text-anchor="middle" class="ptr pur">peek_last()</text>
+    <text x="488" y="94" text-anchor="middle" class="ptr" fill="#2563eb">windex</text>
+    <text x="488" y="108" text-anchor="middle" class="ptr grn">peek()</text>
+    <text x="690" y="40" class="s">F1 留在队列里当"上一帧"：video_display 从 peek_last() 取它画，</text>
+    <text x="690" y="60" class="s">暂停时 / 窗口重绘时能重画，下一轮还能算 vp_duration(F1, F2)。</text>
+    <text x="690" y="80" class="s">nb_remaining = size - rindex_shown = 0 → 没有新帧可选，屏幕保持 F1。</text>
+  </g>
+
+  <!-- S3 -->
+  <g transform="translate(0,336)">
+    <rect x="20" y="0" width="1120" height="118" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="34" y="26" class="t">③ 解码线程又 push 了 F2、F3</text>
+    <text x="34" y="46" class="c">size=3 = max_size（满）</text>
+    <text x="34" y="66" class="c">nb_remaining = 2</text>
+    <text x="34" y="86" class="s red">再解出 F4 → peek_writable 阻塞</text>
+    <rect x="330" y="30" width="96" height="44" rx="6" fill="#ddd6fe" stroke="#7c3aed" stroke-width="2"/><text x="378" y="57" text-anchor="middle" class="t">F1 在屏</text>
+    <rect x="440" y="30" width="96" height="44" rx="6" fill="#bbf7d0" stroke="#15803d"/><text x="488" y="57" text-anchor="middle" class="t">F2</text>
+    <rect x="550" y="30" width="96" height="44" rx="6" fill="#bbf7d0" stroke="#15803d"/><text x="598" y="57" text-anchor="middle" class="t">F3</text>
+    <text x="378" y="94" text-anchor="middle" class="ptr red">rindex / windex</text>
+    <text x="378" y="108" text-anchor="middle" class="ptr pur">peek_last()</text>
+    <text x="488" y="94" text-anchor="middle" class="ptr grn">peek()</text>
+    <text x="598" y="94" text-anchor="middle" class="ptr" fill="#6b7280">peek_next()</text>
+    <text x="690" y="40" class="s">这就是"背压"：帧队列满 → 视频解码线程睡在 f-&gt;cond 上 → 不再从包队列取包</text>
+    <text x="690" y="60" class="s">→ 包队列涨满 → 读线程 packet_queues_are_full 后也停下来等。</text>
+    <text x="690" y="80" class="s">video_refresh 用 peek()=F2 和 peek_next()=F3 判断 F2 是否已经过期（DROP）。</text>
+  </g>
+
+  <!-- S4 -->
+  <g transform="translate(0,464)">
+    <rect x="20" y="0" width="1120" height="118" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="34" y="26" class="t">④ 显示 F2：frame_queue_next</text>
+    <text x="34" y="46" class="s">shown 已是 1 → unref 旧的 F1，</text>
+    <text x="34" y="66" class="c">rindex=1 size=2，CondSignal</text>
+    <text x="34" y="86" class="s grn">解码线程醒来，把 F4 写进 [0]</text>
+    <rect x="330" y="30" width="96" height="44" rx="6" fill="#bbf7d0" stroke="#15803d" stroke-dasharray="4 3"/><text x="378" y="57" text-anchor="middle" class="t">F4</text>
+    <rect x="440" y="30" width="96" height="44" rx="6" fill="#ddd6fe" stroke="#7c3aed" stroke-width="2"/><text x="488" y="57" text-anchor="middle" class="t">F2 在屏</text>
+    <rect x="550" y="30" width="96" height="44" rx="6" fill="#bbf7d0" stroke="#15803d"/><text x="598" y="57" text-anchor="middle" class="t">F3</text>
+    <text x="378" y="94" text-anchor="middle" class="ptr" fill="#2563eb">windex</text>
+    <text x="488" y="94" text-anchor="middle" class="ptr red">rindex</text>
+    <text x="488" y="108" text-anchor="middle" class="ptr pur">peek_last()</text>
+    <text x="598" y="94" text-anchor="middle" class="ptr grn">peek()</text>
+    <text x="690" y="40" class="s">从此进入稳态：每显示一帧，释放更早那一帧、腾出一格，解码线程补一帧。</text>
+    <text x="690" y="60" class="s">peek() = rindex + rindex_shown：跳过正在屏幕上的那一格。</text>
+    <text x="690" y="80" class="s">sampq 也开 keep_last；subpq 不开（字幕显示完就扔）。</text>
+  </g>
+
+  <text x="20" y="612" class="t">frame_queue 的锁只保护 size 和 cond</text>
+  <text x="20" y="634" class="s">rindex 只有读方改、windex 只有写方改（单生产者单消费者），所以 peek 系列不加锁也安全；等待时依赖 pktq-&gt;abort_request 退出 —— 这就是 FrameQueue 要拿着 PacketQueue 指针的原因。</text>
+</svg>

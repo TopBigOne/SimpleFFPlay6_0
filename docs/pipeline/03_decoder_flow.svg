@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="800" viewBox="0 0 1160 800">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .red{fill:#dc2626}
+    .grn{fill:#15803d}
+    .yes{font-size:12px;font-weight:600;fill:#15803d}
+    .no{font-size:12px;font-weight:600;fill:#dc2626}
+  </style>
+  <rect width="1160" height="800" fill="#ffffff"/>
+  <text x="20" y="34" class="h">decoder_decode_frame()（decoder.c）：一次调用 = 拿到一帧，内部是"收帧 ⇄ 送包"循环</text>
+
+  <!-- start -->
+  <rect x="230" y="60" width="200" height="36" rx="18" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="330" y="83" class="t" text-anchor="middle">for (;;)</text>
+  <line x1="330" y1="96" x2="330" y2="113" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- D1 -->
+  <polygon points="330,115 480,150 330,185 180,150" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="330" y="146" class="c" text-anchor="middle">queue-&gt;serial ==</text>
+  <text x="330" y="162" class="c" text-anchor="middle">pkt_serial ?</text>
+  <text x="200" y="120" class="red t">①</text>
+  <line x1="330" y1="185" x2="330" y2="208" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="338" y="202" class="yes">是</text>
+
+  <!-- receive -->
+  <rect x="160" y="210" width="340" height="110" rx="8" fill="#ecfdf5" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="330" y="232" class="t" text-anchor="middle">收帧 receive_frame_from_decoder()</text>
+  <text x="172" y="254" class="s">avcodec_receive_frame；视频：硬解帧下载到内存</text>
+  <text x="172" y="272" class="s">视频：corrupt_pending → 给帧打 decode_error_flags</text>
+  <text x="172" y="290" class="s">视频：按 -drp 选 best_effort_timestamp / pkt_dts 作 pts</text>
+  <text x="172" y="308" class="s">音频：pts 换算到 1/sample_rate，缺失时用 next_pts 推算</text>
+
+  <!-- receive outcomes -->
+  <line x1="500" y1="235" x2="558" y2="235" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="506" y="228" class="c">&gt;= 0</text>
+  <rect x="560" y="218" width="230" height="34" rx="17" fill="#bbf7d0" stroke="#15803d"/>
+  <text x="675" y="240" class="t" text-anchor="middle">return 1：拿到一帧</text>
+
+  <line x1="500" y1="290" x2="558" y2="290" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="506" y="283" class="c">EOF</text>
+  <rect x="560" y="268" width="230" height="46" rx="10" fill="#f3f4f6" stroke="#6b7280"/>
+  <text x="675" y="287" class="t" text-anchor="middle">return 0：解码结束</text>
+  <text x="675" y="305" class="c" text-anchor="middle">finished = pkt_serial</text>
+
+  <line x1="330" y1="320" x2="330" y2="343" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="338" y="337" class="c">EAGAIN：解码器要更多包</text>
+
+  <!-- D1 no path -->
+  <path d="M180,150 H90 V405 H158" fill="none" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="110" y="142" class="no">否</text>
+  <text x="96" y="240" class="s red">不收帧：</text>
+  <text x="96" y="256" class="s red">解码器里</text>
+  <text x="96" y="272" class="s red">是旧代的</text>
+  <text x="96" y="288" class="s red">残留</text>
+
+  <!-- get -->
+  <rect x="160" y="345" width="340" height="130" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+  <text x="330" y="367" class="t" text-anchor="middle">取包 fetch_packet_of_current_serial()</text>
+  <text x="172" y="389" class="s">nb_packets == 0 → signal empty_queue_cond（叫读线程）</text>
+  <text x="172" y="407" class="s">packet_pending ? 重用上次没送进去的包 :</text>
+  <text x="186" y="424" class="c">packet_queue_get(q, pkt, 1, &amp;pkt_serial)</text>
+  <text x="172" y="442" class="s">返回 -1（abort）→ <tspan class="c">return -1</tspan></text>
+  <text x="172" y="462" class="s red">② 换代 → reset_decoder_on_serial_change()</text>
+  <line x1="330" y1="475" x2="330" y2="498" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- D2 -->
+  <polygon points="330,500 480,535 330,570 180,535" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="330" y="531" class="c" text-anchor="middle">queue-&gt;serial ==</text>
+  <text x="330" y="547" class="c" text-anchor="middle">pkt_serial ?</text>
+  <text x="200" y="505" class="red t">③</text>
+  <line x1="480" y1="535" x2="558" y2="535" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="500" y="528" class="no">否</text>
+  <rect x="560" y="513" width="230" height="44" rx="8" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="675" y="532" class="t" text-anchor="middle">av_packet_unref：扔掉旧包</text>
+  <text x="675" y="550" class="s" text-anchor="middle">（入队后又发生了 flush）</text>
+  <path d="M675,513 V430 H502" fill="none" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="560" y="424" class="s red">再取下一个</text>
+
+  <line x1="330" y1="570" x2="330" y2="593" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="338" y="587" class="yes">是</text>
+
+  <!-- send -->
+  <rect x="160" y="595" width="340" height="100" rx="8" fill="#ecfdf5" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="330" y="617" class="t" text-anchor="middle">送包 send_packet_to_decoder()</text>
+  <text x="172" y="639" class="s">send 返回 EAGAIN → packet_pending=1，下轮重送</text>
+  <text x="172" y="657" class="s">视频：包带 AV_PKT_FLAG_CORRUPT 或送包失败</text>
+  <text x="186" y="675" class="s">→ corrupt_pending = 1（交给 video_thread 冻结判断）</text>
+  <text x="172" y="690" class="s">字幕：decode_subtitle_packet，结果下一轮 ① 处返回</text>
+
+  <!-- loop back -->
+  <path d="M330,695 V730 H40 V78 H228" fill="none" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="50" y="724" class="s">回到循环开头，再去收帧</text>
+
+  <!-- notes -->
+  <rect x="820" y="60" width="320" height="700" rx="10" fill="#f9fafb" stroke="#d1d5db"/>
+  <text x="836" y="86" class="t">怎么读这张图</text>
+  <text x="836" y="110" class="s">FFmpeg 新 API 是"送包 / 收帧"分离的：</text>
+  <text x="836" y="128" class="s">一个包可能吐 0 帧（B 帧要等后面的包），</text>
+  <text x="836" y="146" class="s">也可能吐多帧（音频）。所以先尽量收帧，</text>
+  <text x="836" y="164" class="s">收不到（EAGAIN）才去取包送进去。</text>
+
+  <text x="836" y="198" class="t red">三处 serial 检查</text>
+  <text x="836" y="222" class="s"><tspan class="red">①</tspan> decoder.c:287 收帧前：解码器当前在吃的包（pkt_serial）</text>
+  <text x="850" y="240" class="s">已经不是这一代了，就别从它里面收帧，</text>
+  <text x="850" y="258" class="s">直接去取新包。</text>
+  <text x="836" y="284" class="s"><tspan class="red">②</tspan> decoder.c:224 新包和上个包不同代：</text>
+  <text x="850" y="302" class="c">reset_decoder_on_serial_change()</text>
+  <text x="850" y="320" class="s">→ avcodec_flush_buffers 清掉内部参考帧 / 延迟帧，</text>
+  <text x="850" y="338" class="s">清 corrupt_pending、finished、next_pts。</text>
+  <text x="850" y="356" class="s">这就是 seek 后"解码器被 flush"的地方。</text>
+  <text x="836" y="382" class="s"><tspan class="red">③</tspan> decoder.c:228 包本身是旧代的（flush 前</text>
+  <text x="850" y="400" class="s">入队、但 flush 时正好被 get 拿在手里等等），</text>
+  <text x="850" y="418" class="s">扔掉，继续取，直到拿到当代的包。</text>
+
+  <text x="836" y="452" class="t">返回值给谁用</text>
+  <text x="836" y="476" class="c">1</text><text x="860" y="476" class="s">→ video_thread / audio_thread 继续处理</text>
+  <text x="836" y="496" class="c">0</text><text x="860" y="496" class="s">→ EOF（或字幕没出帧），线程 continue</text>
+  <text x="836" y="516" class="c">-1</text><text x="860" y="516" class="s">→ 队列 abort，解码线程退出</text>
+
+  <text x="836" y="550" class="t">Decoder 结构里的关键字段</text>
+  <text x="836" y="574" class="c">queue</text><text x="900" y="574" class="s">从哪个 PacketQueue 取包</text>
+  <text x="836" y="594" class="c">pkt_serial</text><text x="920" y="594" class="s">当前送进解码器的包是第几代</text>
+  <text x="836" y="614" class="c">finished</text><text x="910" y="614" class="s">EOF 时 = pkt_serial</text>
+  <text x="836" y="634" class="c">packet_pending</text><text x="950" y="634" class="s">有包没送进去</text>
+  <text x="836" y="654" class="c">empty_queue_cond</text><text x="966" y="654" class="s">叫醒读线程</text>
+  <text x="836" y="674" class="c">corrupt_pending</text><text x="958" y="674" class="s">本项目新增</text>
+
+  <text x="836" y="708" class="s">播完判断：decoder.finished == packetq.serial</text>
+  <text x="836" y="726" class="s">且帧队列空（read_thread.c:223）。用 serial</text>
+  <text x="836" y="744" class="s">比较，seek 后旧的 EOF 标记自然失效。</text>
+</svg>

@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="770" viewBox="0 0 1420 770">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+    <marker id="arrR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/>
+    </marker>
+    <marker id="arrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#db2777"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .lbl{font-family:Menlo,Consolas,monospace;font-size:10.5px;fill:#374151}
+    .red{fill:#dc2626}
+    .pink{fill:#db2777}
+  </style>
+  <rect width="1420" height="770" fill="#ffffff"/>
+  <text x="20" y="34" class="h">SimpleFFPlay 播放管线总览：5 个线程、6 个队列、3 个时钟</text>
+
+  <!-- event loop (main thread) -->
+  <rect x="20" y="60" width="180" height="90" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="110" y="84" class="t" text-anchor="middle">主线程 event_loop</text>
+  <text x="110" y="104" class="s" text-anchor="middle">按键 ← / → / 拖动进度条</text>
+  <text x="110" y="122" class="c" text-anchor="middle">stream_seek()</text>
+  <text x="110" y="139" class="s" text-anchor="middle">只置 seek_req = 1</text>
+  <line x1="110" y1="150" x2="110" y2="298" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="118" y="230" class="lbl">seek_req</text>
+
+  <!-- read thread -->
+  <rect x="20" y="300" width="180" height="170" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="110" y="324" class="t" text-anchor="middle">read_thread（读线程）</text>
+  <text x="110" y="346" class="c" text-anchor="middle">av_read_frame()</text>
+  <text x="110" y="366" class="s" text-anchor="middle">按 stream_index 分发包</text>
+  <text x="110" y="392" class="s" text-anchor="middle">处理 seek 时：</text>
+  <text x="110" y="410" class="c" text-anchor="middle">packet_queue_flush ×3</text>
+  <text x="110" y="428" class="s red" text-anchor="middle">→ 三个队列 serial + 1</text>
+  <text x="110" y="452" class="s" text-anchor="middle">队列满了就等 10ms</text>
+
+  <!-- read -> packet queues -->
+  <path d="M200,330 H225 V200 H248" fill="none" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <path d="M200,380 H248" fill="none" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <path d="M200,430 H225 V560 H248" fill="none" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="206" y="372" class="lbl">put</text>
+
+  <!-- packet queues -->
+  <g>
+    <rect x="250" y="150" width="190" height="100" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+    <text x="345" y="174" class="t" text-anchor="middle">audio_track.packetq</text>
+    <text x="345" y="194" class="s" text-anchor="middle">PacketQueue：压缩的 AVPacket</text>
+    <text x="345" y="214" class="s" text-anchor="middle">每个包入队时盖上 serial 戳</text>
+    <text x="345" y="236" class="c" text-anchor="middle">packet_queue.c</text>
+  </g>
+  <g>
+    <rect x="250" y="330" width="190" height="100" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="2.5"/>
+    <text x="345" y="354" class="t" text-anchor="middle">video_track.packetq</text>
+    <text x="345" y="374" class="s" text-anchor="middle">PacketQueue：H.264/H.265 包</text>
+    <text x="345" y="394" class="s" text-anchor="middle">每个包入队时盖上 serial 戳</text>
+    <text x="345" y="416" class="c" text-anchor="middle">packet_queue.c</text>
+  </g>
+  <g>
+    <rect x="250" y="510" width="190" height="100" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+    <text x="345" y="534" class="t" text-anchor="middle">subtitle_track.packetq</text>
+    <text x="345" y="554" class="s" text-anchor="middle">PacketQueue：字幕包</text>
+    <text x="345" y="574" class="s" text-anchor="middle">每个包入队时盖上 serial 戳</text>
+    <text x="345" y="596" class="c" text-anchor="middle">packet_queue.c</text>
+  </g>
+
+  <!-- pq -> decoder -->
+  <line x1="440" y1="200" x2="498" y2="200" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="440" y1="380" x2="498" y2="380" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="440" y1="560" x2="498" y2="560" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="446" y="372" class="lbl">get</text>
+
+  <!-- decoders -->
+  <g>
+    <rect x="500" y="150" width="210" height="100" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="605" y="174" class="t" text-anchor="middle">audio_thread（音频解码线程）</text>
+    <text x="605" y="196" class="c" text-anchor="middle">decoder_decode_frame()</text>
+    <text x="605" y="216" class="s" text-anchor="middle">Decoder auddec ＋ 音频滤镜</text>
+    <text x="605" y="236" class="s" text-anchor="middle">帧打上 af-&gt;serial = pkt_serial</text>
+  </g>
+  <g>
+    <rect x="500" y="330" width="210" height="100" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5"/>
+    <text x="605" y="354" class="t" text-anchor="middle">video_thread（视频解码线程）</text>
+    <text x="605" y="376" class="c" text-anchor="middle">decoder_decode_frame()</text>
+    <text x="605" y="396" class="s" text-anchor="middle">冻结检查 / 早丢帧 / 视频滤镜</text>
+    <text x="605" y="416" class="c" text-anchor="middle">queue_picture(..., serial)</text>
+  </g>
+  <g>
+    <rect x="500" y="510" width="210" height="100" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+    <text x="605" y="534" class="t" text-anchor="middle">subtitle_thread（字幕解码线程）</text>
+    <text x="605" y="556" class="c" text-anchor="middle">decoder_decode_frame(sub)</text>
+    <text x="605" y="576" class="s" text-anchor="middle">Decoder subdec</text>
+    <text x="605" y="596" class="s" text-anchor="middle">sp-&gt;serial = pkt_serial</text>
+  </g>
+
+  <!-- decoder -> frame queue -->
+  <line x1="710" y1="200" x2="768" y2="200" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="710" y1="380" x2="768" y2="380" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="710" y1="560" x2="768" y2="560" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="714" y="372" class="lbl">push</text>
+
+  <!-- frame queues -->
+  <g>
+    <rect x="770" y="150" width="180" height="100" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+    <text x="860" y="174" class="t" text-anchor="middle">sampq（音频帧）</text>
+    <text x="860" y="194" class="s" text-anchor="middle">FrameQueue 容量 9</text>
+    <text x="860" y="214" class="s" text-anchor="middle">解码后的 PCM AVFrame</text>
+    <text x="860" y="236" class="c" text-anchor="middle">frame_queue.c</text>
+  </g>
+  <g>
+    <rect x="770" y="330" width="180" height="100" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="2.5"/>
+    <text x="860" y="354" class="t" text-anchor="middle">pictq（视频帧）</text>
+    <text x="860" y="374" class="s" text-anchor="middle">FrameQueue 容量 3，keep_last</text>
+    <text x="860" y="394" class="s" text-anchor="middle">解码后的 YUV AVFrame</text>
+    <text x="860" y="416" class="c" text-anchor="middle">frame_queue.c</text>
+  </g>
+  <g>
+    <rect x="770" y="510" width="180" height="100" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+    <text x="860" y="534" class="t" text-anchor="middle">subpq（字幕帧）</text>
+    <text x="860" y="554" class="s" text-anchor="middle">FrameQueue 容量 16</text>
+    <text x="860" y="574" class="s" text-anchor="middle">AVSubtitle</text>
+    <text x="860" y="596" class="c" text-anchor="middle">frame_queue.c</text>
+  </g>
+
+  <!-- frame queue -> consumers -->
+  <line x1="950" y1="200" x2="1008" y2="200" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="950" y1="380" x2="1008" y2="380" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="950" y1="560" x2="1008" y2="560" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="954" y="372" class="lbl">peek</text>
+
+  <!-- consumers -->
+  <g>
+    <rect x="1010" y="150" width="200" height="100" rx="8" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5"/>
+    <text x="1110" y="174" class="t" text-anchor="middle">sdl_audio_callback</text>
+    <text x="1110" y="192" class="s" text-anchor="middle">（SDL 音频线程，声卡要数据时调）</text>
+    <text x="1110" y="214" class="c" text-anchor="middle">synchronize_audio + swr</text>
+    <text x="1110" y="236" class="s" text-anchor="middle">→ 扬声器</text>
+  </g>
+  <g>
+    <rect x="1010" y="330" width="200" height="280" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2.5"/>
+    <text x="1110" y="354" class="t" text-anchor="middle">video_refresh</text>
+    <text x="1110" y="372" class="s" text-anchor="middle">（主线程，每轮最多睡 10ms）</text>
+    <text x="1110" y="400" class="c" text-anchor="middle">advance_video_frame_queue</text>
+    <text x="1110" y="418" class="s" text-anchor="middle">队首帧：WAIT / SHOW / DROP</text>
+    <text x="1110" y="444" class="c" text-anchor="middle">compute_target_delay</text>
+    <text x="1110" y="462" class="s" text-anchor="middle">按主时钟拉长 / 缩短帧时长</text>
+    <text x="1110" y="488" class="c" text-anchor="middle">drop_expired_subtitles</text>
+    <text x="1110" y="514" class="c" text-anchor="middle">video_display()</text>
+    <text x="1110" y="532" class="s" text-anchor="middle">upload_texture →</text>
+    <text x="1110" y="550" class="s" text-anchor="middle">SDL_RenderCopy → Present</text>
+    <text x="1110" y="580" class="s" text-anchor="middle">→ 屏幕</text>
+  </g>
+
+  <!-- clocks -->
+  <g>
+    <rect x="1260" y="150" width="140" height="100" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="1.5"/>
+    <text x="1330" y="176" class="t" text-anchor="middle">audclk</text>
+    <text x="1330" y="196" class="s" text-anchor="middle">音频时钟</text>
+    <text x="1330" y="216" class="s" text-anchor="middle">（默认主时钟）</text>
+    <text x="1330" y="236" class="s" text-anchor="middle">关联 audio packetq.serial</text>
+  </g>
+  <g>
+    <rect x="1260" y="330" width="140" height="100" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="1.5"/>
+    <text x="1330" y="356" class="t" text-anchor="middle">vidclk</text>
+    <text x="1330" y="376" class="s" text-anchor="middle">视频时钟</text>
+    <text x="1330" y="396" class="s" text-anchor="middle">= 屏幕上那帧的 pts</text>
+    <text x="1330" y="416" class="s" text-anchor="middle">关联 video packetq.serial</text>
+  </g>
+  <g>
+    <rect x="1260" y="510" width="140" height="100" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="1.5"/>
+    <text x="1330" y="536" class="t" text-anchor="middle">extclk</text>
+    <text x="1330" y="556" class="s" text-anchor="middle">外部时钟</text>
+    <text x="1330" y="576" class="s" text-anchor="middle">跟随 aud/vid 时钟</text>
+    <text x="1330" y="596" class="s" text-anchor="middle">-sync ext 时为主时钟</text>
+  </g>
+  <line x1="1210" y1="190" x2="1258" y2="190" stroke="#db2777" stroke-width="1.5" marker-end="url(#arrP)"/>
+  <text x="1214" y="183" class="lbl pink">set</text>
+  <line x1="1210" y1="360" x2="1258" y2="360" stroke="#db2777" stroke-width="1.5" marker-end="url(#arrP)"/>
+  <text x="1214" y="353" class="lbl pink">set</text>
+  <path d="M1258,232 C1230,260 1230,300 1212,402" fill="none" stroke="#db2777" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrP)"/>
+  <text x="1150" y="292" class="lbl pink">get_master_clock()</text>
+  <path d="M1400,200 H1412 V560 H1402" fill="none" stroke="#db2777" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#arrP)"/>
+  <line x1="1330" y1="430" x2="1330" y2="508" stroke="#db2777" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#arrP)"/>
+  <text x="1338" y="466" class="lbl pink">sync_clock_</text>
+  <text x="1338" y="480" class="lbl pink">to_slave</text>
+
+  <!-- continue_read_cond feedback -->
+  <path d="M605,610 V655 H110 V472" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrR)"/>
+  <text x="130" y="648" class="s red">decoder.empty_queue_cond（= read.continue_read_cond，三个解码器共用）：包队列取空了 → SDL_CondSignal 叫醒读线程马上再读</text>
+
+  <!-- back-pressure notes -->
+  <text x="740" y="630" class="s">帧队列满 → 解码线程阻塞在 peek_writable（背压）</text>
+
+  <!-- legend -->
+  <g transform="translate(20,690)">
+    <text x="0" y="14" class="t">图例</text>
+    <rect x="50" y="2" width="16" height="16" fill="#dbeafe" stroke="#2563eb"/><text x="72" y="15">读线程</text>
+    <rect x="140" y="2" width="16" height="16" fill="#dcfce7" stroke="#16a34a"/><text x="162" y="15">解码线程（decoder.c 跑在这里）</text>
+    <rect x="370" y="2" width="16" height="16" fill="#ffedd5" stroke="#ea580c"/><text x="392" y="15">SDL 音频线程</text>
+    <rect x="500" y="2" width="16" height="16" fill="#ede9fe" stroke="#7c3aed"/><text x="522" y="15">主线程</text>
+    <rect x="590" y="2" width="16" height="16" fill="#fef9c3" stroke="#ca8a04"/><text x="612" y="15">线程间队列（带 mutex + cond）</text>
+    <rect x="820" y="2" width="16" height="16" fill="#fce7f3" stroke="#db2777"/><text x="842" y="15">时钟</text>
+    <text x="0" y="48" class="s">粗框 = 视频链路。packet_queue.c 管第 2 列，decoder.c 是第 3 列线程里"取包→送解码器→收帧"那一步，frame_queue.c 管第 4 列。每一列之间都靠 serial 判断数据是不是"当前这一代"。</text>
+  </g>
+</svg>

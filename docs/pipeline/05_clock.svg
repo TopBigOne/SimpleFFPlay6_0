@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="640" viewBox="0 0 1160 640">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .red{fill:#dc2626}
+    .pink{fill:#db2777}
+  </style>
+  <rect width="1160" height="640" fill="#ffffff"/>
+  <text x="20" y="34" class="h">Clock（sync/clock.c）：记下"某一刻播到哪"，之后用真实时间往前推</text>
+
+  <!-- graph -->
+  <line x1="80" y1="400" x2="540" y2="400" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="80" y1="400" x2="80" y2="70" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="535" y="390" class="s" text-anchor="end">系统时间 av_gettime_relative() →</text>
+  <text x="88" y="72" class="s">pts（秒）</text>
+  <!-- set points -->
+  <line x1="180" y1="400" x2="180" y2="300" stroke="#9ca3af" stroke-dasharray="4 3"/>
+  <line x1="80" y1="300" x2="180" y2="300" stroke="#9ca3af" stroke-dasharray="4 3"/>
+  <circle cx="180" cy="300" r="5" fill="#db2777"/>
+  <text x="172" y="418" class="c">last_updated</text>
+  <text x="24" y="304" class="c">pts</text>
+  <text x="192" y="322" class="s pink">set_clock(c, pts, serial)</text>
+  <!-- projected line slope 1 -->
+  <line x1="180" y1="300" x2="440" y2="140" stroke="#db2777" stroke-width="2" stroke-dasharray="7 4"/>
+  <line x1="400" y1="400" x2="400" y2="165" stroke="#9ca3af" stroke-dasharray="4 3"/>
+  <line x1="80" y1="165" x2="400" y2="165" stroke="#9ca3af" stroke-dasharray="4 3"/>
+  <circle cx="400" cy="165" r="5" fill="#fff" stroke="#db2777" stroke-width="2"/>
+  <text x="392" y="418" class="c">now</text>
+  <text x="14" y="169" class="c">get_clock</text>
+  <text x="410" y="190" class="s pink">get_clock(c) 推算值</text>
+  <text x="250" y="232" class="s pink" transform="rotate(-31 250 232)">斜率 = speed（通常 1.0）</text>
+  <!-- next set -->
+  <circle cx="470" cy="130" r="5" fill="#db2777"/>
+  <text x="440" y="118" class="s pink">下一次 set，重新校准</text>
+
+  <!-- formula -->
+  <rect x="40" y="440" width="520" height="180" rx="8" fill="#fdf2f8" stroke="#db2777"/>
+  <text x="56" y="466" class="t">公式（clock.c:16）</text>
+  <text x="56" y="490" class="c">pts_drift = pts - last_updated            // set 时算好</text>
+  <text x="56" y="510" class="c">get_clock = pts_drift + now               // speed = 1 时</text>
+  <text x="56" y="530" class="c">          - (now - last_updated)*(1-speed) // 变速修正</text>
+  <text x="56" y="558" class="s">• paused 时直接返回 pts（时钟停住）</text>
+  <text x="56" y="578" class="s">• <tspan class="red">*queue_serial != serial 时返回 NAN</tspan>：时钟所属的那一代已经被 flush 掉了</text>
+  <text x="56" y="598" class="s">• queue_serial 指向 packetq.serial（stream.c:379-381 init_clock 时绑定）</text>
+
+  <!-- right: who sets each clock -->
+  <rect x="600" y="60" width="540" height="250" rx="8" fill="#f9fafb" stroke="#d1d5db"/>
+  <text x="616" y="86" class="t">三个时钟分别由谁、在什么时候更新</text>
+  <text x="616" y="114" class="c pink">audclk</text>
+  <text x="680" y="114" class="s">sdl_audio_callback 每次被声卡回调时（audio_output.c:424）</text>
+  <text x="680" y="132" class="s">值 = 声卡此刻"真正在响"的那个采样的 pts（见下图）</text>
+  <text x="616" y="160" class="c pink">vidclk</text>
+  <text x="680" y="160" class="s">video_refresh 选中一帧显示时（video_refresh.c:186）</text>
+  <text x="680" y="178" class="s">值 = 那一帧的 pts，serial = 那一帧的 serial</text>
+  <text x="616" y="206" class="c pink">extclk</text>
+  <text x="680" y="206" class="s">上面两个每次 set 后都 sync_clock_to_slave(extclk, …)</text>
+  <text x="680" y="224" class="s">差超过 10s 或无效才拨过去；seek 时直接设为目标时间</text>
+  <text x="616" y="256" class="t">谁是主时钟（get_master_sync_type）</text>
+  <text x="616" y="278" class="s">默认 -sync audio：有音频用 audclk；没音频退到 extclk。</text>
+  <text x="616" y="296" class="s">-sync video：有视频用 vidclk。主时钟只"被读"，其余的去追它。</text>
+
+  <!-- audio clock compensation -->
+  <text x="600" y="346" class="t">audclk 为什么要减掉一段：声卡缓冲里还有没播出去的数据</text>
+  <rect x="600" y="366" width="220" height="44" fill="#fde68a" stroke="#ca8a04"/>
+  <text x="710" y="386" class="s" text-anchor="middle">声卡硬件缓冲（假设 2 个周期）</text>
+  <text x="710" y="402" class="c" text-anchor="middle">2 × hw_buf_size</text>
+  <rect x="820" y="366" width="140" height="44" fill="#bbf7d0" stroke="#16a34a"/>
+  <text x="890" y="386" class="s" text-anchor="middle">audio_out.buf 剩余</text>
+  <text x="890" y="402" class="c" text-anchor="middle">write_buf_size</text>
+  <line x1="600" y1="356" x2="600" y2="430" stroke="#dc2626" stroke-width="2"/>
+  <text x="600" y="446" class="s red" text-anchor="middle">喇叭正在响</text>
+  <text x="600" y="462" class="s red" text-anchor="middle">← 这就是 audclk</text>
+  <line x1="960" y1="356" x2="960" y2="430" stroke="#374151" stroke-width="2"/>
+  <text x="960" y="446" class="s" text-anchor="middle">audio_out.clock</text>
+  <text x="960" y="462" class="s" text-anchor="middle">= 最后解出那帧的结束 pts</text>
+  <text x="1000" y="392" class="s">时间 →</text>
+  <rect x="600" y="490" width="540" height="110" rx="8" fill="#fdf2f8" stroke="#db2777"/>
+  <text x="616" y="516" class="c">set_clock_at(&amp;audclk,</text>
+  <text x="616" y="536" class="c">   audio_out.clock - (2*hw_buf_size + write_buf_size)</text>
+  <text x="616" y="556" class="c">                     / bytes_per_sec,</text>
+  <text x="616" y="576" class="c">   audio_out.clock_serial, audio_callback_time);</text>
+  <text x="616" y="594" class="s">clock_serial 来自 af-&gt;serial，帧的代号就这样一路传到了时钟上</text>
+</svg>

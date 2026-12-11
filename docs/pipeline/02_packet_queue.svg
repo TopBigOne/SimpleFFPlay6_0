@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="660" viewBox="0 0 1100 660">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:12px;fill:#111827}
+    .cs{font-family:Menlo,Consolas,monospace;font-size:11px;fill:#111827}
+    .red{fill:#dc2626}
+    .th{font-weight:600;fill:#ffffff}
+  </style>
+  <rect width="1100" height="660" fill="#ffffff"/>
+  <text x="20" y="34" class="h">PacketQueue（packet_queue.c）：线程安全的包 FIFO ＋ serial 代号</text>
+
+  <!-- struct -->
+  <rect x="20" y="60" width="330" height="240" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+  <text x="36" y="84" class="t">typedef struct PacketQueue</text>
+  <text x="36" y="110" class="c">AVFifo *pkt_list;   // MyAVPacketList[]</text>
+  <text x="36" y="130" class="c">int nb_packets;     // 包个数</text>
+  <text x="36" y="150" class="c">int size;           // 总字节</text>
+  <text x="36" y="170" class="c">int64_t duration;   // 总时长</text>
+  <text x="36" y="190" class="c">int abort_request;  // 1=退出</text>
+  <text x="36" y="210" class="c red">int serial;         // 当前代号</text>
+  <text x="36" y="230" class="c">SDL_mutex *mutex;</text>
+  <text x="36" y="250" class="c">SDL_cond  *cond;    // put 时 signal</text>
+  <text x="36" y="278" class="s">MyAVPacketList = { AVPacket *pkt; int serial; }</text>
+  <text x="36" y="293" class="s">每个包都带着"自己入队那一刻的代号"</text>
+
+  <!-- FIFO -->
+  <text x="400" y="84" class="t">FIFO 里的样子（seek 前一刻，队列 serial = 2）</text>
+  <g transform="translate(520,100)">
+    <rect x="0"   y="0" width="80" height="64" fill="#e0f2fe" stroke="#0284c7"/>
+    <rect x="85"  y="0" width="80" height="64" fill="#e0f2fe" stroke="#0284c7"/>
+    <rect x="170" y="0" width="80" height="64" fill="#e0f2fe" stroke="#0284c7"/>
+    <rect x="255" y="0" width="80" height="64" fill="#e0f2fe" stroke="#0284c7"/>
+    <rect x="340" y="0" width="80" height="64" fill="#e0f2fe" stroke="#0284c7"/>
+    <g font-size="12">
+      <text x="40"  y="24" text-anchor="middle" class="cs">I 帧包</text>
+      <text x="125" y="24" text-anchor="middle" class="cs">P 帧包</text>
+      <text x="210" y="24" text-anchor="middle" class="cs">P 帧包</text>
+      <text x="295" y="24" text-anchor="middle" class="cs">B 帧包</text>
+      <text x="380" y="24" text-anchor="middle" class="cs">P 帧包</text>
+      <text x="40"  y="48" text-anchor="middle" class="cs red">serial=2</text>
+      <text x="125" y="48" text-anchor="middle" class="cs red">serial=2</text>
+      <text x="210" y="48" text-anchor="middle" class="cs red">serial=2</text>
+      <text x="295" y="48" text-anchor="middle" class="cs red">serial=2</text>
+      <text x="380" y="48" text-anchor="middle" class="cs red">serial=2</text>
+    </g>
+    <text x="0" y="84" class="s">↑ 队头（get 从这取）</text>
+    <text x="420" y="84" class="s" text-anchor="end">队尾（put 往这放）↑</text>
+  </g>
+  <!-- consumer / producer -->
+  <rect x="390" y="104" width="110" height="56" rx="8" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="445" y="126" class="t" text-anchor="middle">解码线程</text>
+  <text x="445" y="146" class="cs" text-anchor="middle">get(block=1)</text>
+  <line x1="518" y1="132" x2="502" y2="132" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="960" y="104" width="120" height="56" rx="8" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="1020" y="126" class="t" text-anchor="middle">读线程</text>
+  <text x="1020" y="146" class="cs" text-anchor="middle">put(pkt)</text>
+  <line x1="958" y1="132" x2="942" y2="132" stroke="#374151" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <text x="380" y="210" class="s">• put：加锁，包移进 FIFO 并盖戳 pkt1.serial = q-&gt;serial，计数累加，CondSignal</text>
+  <text x="380" y="230" class="s">• get：加锁，有包就取出并把包的 serial 经 *serial 传出；空且 block=1 就 CondWait</text>
+  <text x="380" y="250" class="s">• flush：所有包 av_packet_free，计数清零，<tspan class="red">serial++</tspan>（2 → 3）</text>
+  <text x="380" y="270" class="s">• abort：abort_request = 1 并唤醒，之后 get / peek_writable / peek_readable 都返回失败</text>
+  <text x="380" y="290" class="s">• put_nullpacket：放 data=NULL 的空包 = "流结束"，解码器收到后吐出缓存的帧</text>
+
+  <!-- table -->
+  <g transform="translate(20,330)">
+    <rect x="0" y="0" width="1060" height="32" fill="#374151"/>
+    <text x="12"  y="21" class="th">函数</text>
+    <text x="150" y="21" class="th">谁调用</text>
+    <text x="410" y="21" class="th">做了什么</text>
+    <text x="930" y="21" class="th">serial 变化</text>
+
+    <rect x="0" y="32"  width="1060" height="34" fill="#f9fafb" stroke="#e5e7eb"/>
+    <rect x="0" y="66"  width="1060" height="34" fill="#ffffff" stroke="#e5e7eb"/>
+    <rect x="0" y="100" width="1060" height="34" fill="#f9fafb" stroke="#e5e7eb"/>
+    <rect x="0" y="134" width="1060" height="34" fill="#ffffff" stroke="#e5e7eb"/>
+    <rect x="0" y="168" width="1060" height="34" fill="#fef2f2" stroke="#fecaca"/>
+    <rect x="0" y="202" width="1060" height="34" fill="#ffffff" stroke="#e5e7eb"/>
+
+    <text x="12" y="54" class="cs">packet_queue_init</text>
+    <text x="150" y="54" class="s">stream_open（stream.c）</text>
+    <text x="410" y="54" class="s">分配 FIFO / 锁 / 条件变量；abort_request = 1（还不能用）</text>
+    <text x="930" y="54" class="cs">0</text>
+
+    <text x="12" y="88" class="cs">packet_queue_start</text>
+    <text x="150" y="88" class="s">decoder_start（打开流时）</text>
+    <text x="410" y="88" class="s">abort_request = 0，可以开始收发包</text>
+    <text x="930" y="88" class="cs red">+1</text>
+
+    <text x="12" y="122" class="cs">packet_queue_put</text>
+    <text x="150" y="122" class="s">read_thread</text>
+    <text x="410" y="122" class="s">给包盖上当前 serial 戳后入队</text>
+    <text x="930" y="122" class="cs">不变</text>
+
+    <text x="12" y="156" class="cs">packet_queue_get</text>
+    <text x="150" y="156" class="s">decoder_decode_frame</text>
+    <text x="410" y="156" class="s">取出包，同时告诉解码器"这包是第几代的"</text>
+    <text x="930" y="156" class="cs">不变</text>
+
+    <text x="12" y="190" class="cs red">packet_queue_flush</text>
+    <text x="150" y="190" class="s">seek / 跳关键帧 / 看门狗 / 关流</text>
+    <text x="410" y="190" class="s">丢掉队列里所有包 —— 但解码器里、帧队列里的旧数据它够不着</text>
+    <text x="930" y="190" class="cs red">+1（关键！）</text>
+
+    <text x="12" y="224" class="cs">packet_queue_abort</text>
+    <text x="150" y="224" class="s">decoder_abort / 退出</text>
+    <text x="410" y="224" class="s">置 abort_request = 1，唤醒所有在 cond 上睡觉的线程</text>
+    <text x="930" y="224" class="cs">不变</text>
+  </g>
+
+  <text x="20" y="600" class="t">为什么要 serial？</text>
+  <text x="20" y="622" class="s">flush 只能清空"队列里"的包。可此刻解码器内部还缓着几帧参考帧、帧队列里还躺着 3 帧旧画面、时钟还停在旧时间 —— 这些都在别的线程手里，</text>
+  <text x="20" y="640" class="s">没法加锁一把清掉。于是 flush 只做一件便宜的事：<tspan class="red">serial + 1</tspan>。下游每个环节拿自己手里数据的 serial 和 packetq.serial 一比，不等就知道"过期了"，自己扔掉。</text>
+</svg>

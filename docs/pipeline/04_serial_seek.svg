@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860">
+  <defs>
+    <g id="b"><rect width="40" height="24" rx="4" fill="#bfdbfe" stroke="#2563eb"/><text x="20" y="16" text-anchor="middle" class="cc">s2</text></g>
+    <g id="o"><rect width="40" height="24" rx="4" fill="#fed7aa" stroke="#ea580c"/><text x="20" y="16" text-anchor="middle" class="cc">s3</text></g>
+    <g id="x"><rect width="40" height="24" rx="4" fill="#e5e7eb" stroke="#9ca3af"/><text x="20" y="16" text-anchor="middle" class="cc" fill="#9ca3af">s2</text><line x1="4" y1="4" x2="36" y2="20" stroke="#dc2626" stroke-width="2"/><line x1="36" y1="4" x2="4" y2="20" stroke="#dc2626" stroke-width="2"/></g>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11px;fill:#111827}
+    .cc{font-family:Menlo,Consolas,monospace;font-size:11px}
+    .red{fill:#dc2626}
+    .th{font-weight:600;fill:#ffffff}
+  </style>
+  <rect width="1200" height="860" fill="#ffffff"/>
+  <text x="20" y="34" class="h">serial（代号）机制：一次 seek 之后，旧数据是怎么被一层层扔掉的</text>
+  <text x="20" y="56" class="s">蓝色 s2 = seek 之前那一代的数据，橙色 s3 = seek 之后的新一代。flush 只清空包队列并把 serial 从 2 变成 3，其余环节靠"比较 serial"自己发现并清理。</text>
+
+  <!-- column headers -->
+  <g class="t">
+    <text x="320" y="86" text-anchor="middle">PacketQueue（包）</text>
+    <text x="580" y="86" text-anchor="middle">Decoder（解码器内部）</text>
+    <text x="830" y="86" text-anchor="middle">FrameQueue pictq（帧）</text>
+    <text x="1075" y="86" text-anchor="middle">屏幕 / vidclk</text>
+  </g>
+
+  <!-- Row A -->
+  <rect x="20" y="96" width="1160" height="110" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="34" y="124" class="t">① seek 前一刻</text>
+  <text x="34" y="144" class="s">packetq.serial = 2</text>
+  <text x="34" y="162" class="s">一切正常</text>
+  <rect x="200" y="106" width="240" height="90" rx="6" fill="#fff" stroke="#ca8a04"/>
+  <use href="#b" x="212" y="122"/><use href="#b" x="258" y="122"/><use href="#b" x="304" y="122"/><use href="#b" x="350" y="122"/>
+  <text x="212" y="176" class="s">读线程不断 put，盖 s2 戳</text>
+  <rect x="460" y="106" width="240" height="90" rx="6" fill="#fff" stroke="#16a34a"/>
+  <use href="#b" x="472" y="122"/><use href="#b" x="518" y="122"/>
+  <text x="572" y="139" class="c">pkt_serial=2</text>
+  <text x="472" y="176" class="s">内部缓着参考帧 / B 帧重排</text>
+  <rect x="720" y="106" width="220" height="90" rx="6" fill="#fff" stroke="#ca8a04"/>
+  <use href="#b" x="732" y="122"/><use href="#b" x="778" y="122"/><use href="#b" x="824" y="122"/>
+  <text x="732" y="176" class="s">3 帧待显示</text>
+  <rect x="960" y="106" width="220" height="90" rx="6" fill="#fff" stroke="#7c3aed"/>
+  <use href="#b" x="972" y="122"/>
+  <text x="1020" y="139" class="c">vidclk.serial=2</text>
+  <text x="972" y="176" class="s">get_clock() 正常返回 pts</text>
+
+  <!-- Row B -->
+  <rect x="20" y="216" width="1160" height="120" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="34" y="244" class="t">② flush 刚做完</text>
+  <text x="34" y="264" class="s">read_thread 里</text>
+  <text x="34" y="280" class="c">perform_seek_request</text>
+  <text x="34" y="298" class="c red">packetq.serial = 3</text>
+  <rect x="200" y="226" width="240" height="100" rx="6" fill="#fff" stroke="#ca8a04"/>
+  <use href="#x" x="212" y="242"/><use href="#x" x="258" y="242"/><use href="#x" x="304" y="242"/><use href="#o" x="380" y="242"/>
+  <text x="212" y="290" class="s">旧包全部 av_packet_free</text>
+  <text x="212" y="308" class="s">新位置的包开始进来（s3）</text>
+  <rect x="460" y="226" width="240" height="100" rx="6" fill="#fff" stroke="#16a34a"/>
+  <use href="#b" x="472" y="242"/><use href="#b" x="518" y="242"/>
+  <text x="572" y="259" class="c">pkt_serial=2</text>
+  <text x="472" y="290" class="s">flush 够不着这里（别的线程）</text>
+  <text x="472" y="308" class="s">旧数据还在</text>
+  <rect x="720" y="226" width="220" height="100" rx="6" fill="#fff" stroke="#ca8a04"/>
+  <use href="#b" x="732" y="242"/><use href="#b" x="778" y="242"/><use href="#b" x="824" y="242"/>
+  <text x="732" y="290" class="s">旧帧还躺着</text>
+  <text x="732" y="308" class="s">（也够不着）</text>
+  <rect x="960" y="226" width="220" height="100" rx="6" fill="#fff" stroke="#7c3aed"/>
+  <text x="972" y="248" class="c">vidclk.serial=2 ≠ 3</text>
+  <text x="972" y="270" class="c red">get_clock() = NAN</text>
+  <text x="972" y="292" class="s">时钟立刻"失效"，同步逻辑</text>
+  <text x="972" y="310" class="s">遇到 NAN 不做校正</text>
+
+  <!-- Row C -->
+  <rect x="20" y="346" width="1160" height="130" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="34" y="374" class="t">③ 几毫秒后</text>
+  <text x="34" y="394" class="s">各环节比较 serial，</text>
+  <text x="34" y="410" class="s">发现不等就自己清理</text>
+  <rect x="200" y="356" width="240" height="110" rx="6" fill="#fff" stroke="#ca8a04"/>
+  <use href="#o" x="212" y="372"/><use href="#o" x="258" y="372"/><use href="#o" x="304" y="372"/><use href="#o" x="350" y="372"/>
+  <text x="212" y="420" class="s">全是新一代的包</text>
+  <rect x="460" y="356" width="240" height="110" rx="6" fill="#fff" stroke="#16a34a"/>
+  <use href="#o" x="472" y="372"/>
+  <text x="522" y="389" class="c">pkt_serial=3</text>
+  <text x="472" y="418" class="s">get 到 s3 包，发现 old_serial ≠ 新</text>
+  <text x="472" y="436" class="c red">→ avcodec_flush_buffers()</text>
+  <text x="472" y="454" class="s">（decoder.c:224）</text>
+  <rect x="720" y="356" width="220" height="110" rx="6" fill="#fff" stroke="#ca8a04"/>
+  <use href="#x" x="732" y="372"/><use href="#x" x="778" y="372"/><use href="#o" x="824" y="372"/>
+  <text x="732" y="418" class="s">video_refresh 看到</text>
+  <text x="732" y="436" class="c">vp-&gt;serial ≠ packetq.serial</text>
+  <text x="732" y="454" class="c red">→ frame_queue_next 丢掉</text>
+  <rect x="960" y="356" width="220" height="110" rx="6" fill="#fff" stroke="#7c3aed"/>
+  <use href="#o" x="972" y="372"/>
+  <text x="1020" y="389" class="s">首个 s3 帧上屏</text>
+  <text x="972" y="418" class="c">frame_timer = now</text>
+  <text x="972" y="436" class="c">set_clock(vidclk,pts,3)</text>
+  <text x="972" y="454" class="s">时钟恢复有效</text>
+
+  <!-- table -->
+  <text x="20" y="508" class="t">代码里所有"比较 serial"的地方（src/ 下的路径）</text>
+  <g transform="translate(20,518)">
+    <rect x="0" y="0" width="1160" height="28" fill="#374151"/>
+    <text x="10" y="19" class="th">位置</text>
+    <text x="330" y="19" class="th">比较的是</text>
+    <text x="700" y="19" class="th">不相等时</text>
+    <g>
+      <rect x="0" y="28"  width="1160" height="25" fill="#f9fafb"/>
+      <rect x="0" y="78"  width="1160" height="25" fill="#f9fafb"/>
+      <rect x="0" y="128" width="1160" height="25" fill="#f9fafb"/>
+      <rect x="0" y="178" width="1160" height="25" fill="#f9fafb"/>
+      <rect x="0" y="228" width="1160" height="25" fill="#f9fafb"/>
+      <rect x="0" y="278" width="1160" height="25" fill="#f9fafb"/>
+    </g>
+    <text x="10" y="45"  class="c">pipeline/decoder.c:287</text>
+    <text x="330" y="45" class="c">queue-&gt;serial vs d-&gt;pkt_serial</text>
+    <text x="700" y="45" class="s">不从解码器收帧，先去取新包</text>
+
+    <text x="10" y="70"  class="c">pipeline/decoder.c:224</text>
+    <text x="330" y="70" class="c">新取到包的 serial vs 上一个包</text>
+    <text x="700" y="70" class="s">avcodec_flush_buffers，清 finished / next_pts / corrupt_pending</text>
+
+    <text x="10" y="95"  class="c">pipeline/decoder.c:228</text>
+    <text x="330" y="95" class="c">queue-&gt;serial vs 包的 serial</text>
+    <text x="700" y="95" class="s">av_packet_unref 扔掉旧包，继续取</text>
+
+    <text x="10" y="120"  class="c">video/video_decoder_thread.c:251,334</text>
+    <text x="330" y="120" class="c">滤镜建图时的 serial vs pkt_serial</text>
+    <text x="700" y="120" class="s">重建滤镜图；packetq.serial 变了就不再取滤镜输出（音频同理）</text>
+
+    <text x="10" y="145"  class="c">video/video_decoder_thread.c:86</text>
+    <text x="330" y="145" class="c">pkt_serial vs freeze.last_pkt_serial</text>
+    <text x="700" y="145" class="s">冻结逻辑：先等一个关键帧再出画面</text>
+
+    <text x="10" y="170"  class="c">video/video_decoder_thread.c:166</text>
+    <text x="330" y="170" class="c">pkt_serial vs vidclk.serial</text>
+    <text x="700" y="170" class="s">不同代时不做"早丢帧"（时钟还没对上）</text>
+
+    <text x="10" y="195"  class="c">video/video_refresh.c:268</text>
+    <text x="330" y="195" class="c">vp-&gt;serial vs packetq.serial</text>
+    <text x="700" y="195" class="s">frame_queue_next 丢掉旧帧</text>
+
+    <text x="10" y="220"  class="c">video/video_refresh.c:273 / :34</text>
+    <text x="330" y="220" class="c">lastvp-&gt;serial vs vp-&gt;serial</text>
+    <text x="700" y="220" class="s">frame_timer 重新从"现在"起算；跨代的帧时长算 0</text>
+
+    <text x="10" y="245"  class="c">video/video_refresh.c:236</text>
+    <text x="330" y="245" class="c">sp-&gt;serial vs subtitle packetq.serial</text>
+    <text x="700" y="245" class="s">旧字幕出队</text>
+
+    <text x="10" y="270"  class="c">audio/audio_output.c:116-130</text>
+    <text x="330" y="270" class="c">af-&gt;serial vs audio packetq.serial</text>
+    <text x="700" y="270" class="s">跳过旧音频帧，标记不连续（淡入淡出）</text>
+
+    <text x="10" y="295"  class="c">sync/clock.c:9</text>
+    <text x="330" y="295" class="c">clock-&gt;serial vs *queue_serial</text>
+    <text x="700" y="295" class="s">get_clock 返回 NAN（时钟过期）</text>
+
+    <text x="10" y="320"  class="c">demux/read_thread.c:223</text>
+    <text x="330" y="320" class="c">decoder.finished vs packetq.serial</text>
+    <text x="700" y="320" class="s">不等 = 本代还没播完（旧的 EOF 标记不算数）</text>
+  </g>
+</svg>
