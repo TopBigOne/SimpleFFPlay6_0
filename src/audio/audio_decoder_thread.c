@@ -64,7 +64,7 @@ int audio_thread(void *arg)
                     is->filters.audio_src.freq           = frame->sample_rate;
                     last_serial                         = is->audio_track.decoder.pkt_serial;
 
-                    if ((ret = configure_audio_filters(is, afilters, 1)) < 0)
+                    if ((ret = configure_audio_filters(is, player_opts.filter.afilters, 1)) < 0)
                         goto the_end;
                 }
 

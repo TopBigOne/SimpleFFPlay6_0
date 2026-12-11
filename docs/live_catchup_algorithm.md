@@ -136,7 +136,7 @@ if 积压 > 2 × latency_max（默认 600ms）:
 
 | 改动                                   | 作用                                                                | 位置                                                              |
 |----------------------------------------|---------------------------------------------------------------------|-------------------------------------------------------------------|
-| 读线程不停读（`infinite_buffer = 1`）  | 数据不积在 socket 里，延迟统一由显示端控制                          | [input_open.c](../src/demux/input_open.c) `configure_infinite_buffer()`|
+| 读线程不停读（`player_opts.playback.infinite_buffer = 1`）  | 数据不积在 socket 里，延迟统一由显示端控制                          | [input_open.c](../src/demux/input_open.c) `configure_infinite_buffer()`|
 | `fflags nobuffer`                      | 探测阶段少缓存                                                      | [input_open.c](../src/demux/input_open.c) `add_default_format_opts()`|
 | `analyzeduration` 默认 1 秒（原 5 秒） | 起播和重连快约 4 秒                                                 | [input_open.c](../src/demux/input_open.c) `add_default_format_opts()`|
 | `AV_CODEC_FLAG_LOW_DELAY`              | 解码器不为 B 帧攒帧，**摄像头必须关闭 B 帧**                        | [stream.c:220](../src/demux/stream.c#L220)                        |

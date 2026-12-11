@@ -14,9 +14,9 @@
 static const char *get_forced_codec_name(enum AVMediaType type)
 {
     switch (type) {
-    case AVMEDIA_TYPE_AUDIO:    return audio_codec_name;
-    case AVMEDIA_TYPE_SUBTITLE: return subtitle_codec_name;
-    case AVMEDIA_TYPE_VIDEO:    return video_codec_name;
+    case AVMEDIA_TYPE_AUDIO:    return player_opts.decode.audio_codec_name;
+    case AVMEDIA_TYPE_SUBTITLE: return player_opts.decode.subtitle_codec_name;
+    case AVMEDIA_TYPE_VIDEO:    return player_opts.decode.video_codec_name;
     default:                    return NULL;
     }
 }
@@ -49,7 +49,7 @@ static const AVCodec *find_decoder_by_name_or_id(enum AVCodecID codec_id, const 
  */
 static void apply_decoder_cmdline_options(AVCodecContext *avctx, const AVCodec *codec)
 {
-    int stream_lowres = lowres;
+    int stream_lowres = player_opts.decode.lowres;
 
     avctx->codec_id = codec->id;
     if (stream_lowres > codec->max_lowres) {
@@ -59,16 +59,16 @@ static void apply_decoder_cmdline_options(AVCodecContext *avctx, const AVCodec *
     }
     avctx->lowres = stream_lowres;
 
-    if (fast) {
+    if (player_opts.decode.fast) {
         avctx->flags2 |= AV_CODEC_FLAG2_FAST;
     }
     // 低延迟模式：解码器不为 B 帧重排攒帧，解出就输出（摄像头需关闭 B 帧）
-    if (low_latency) {
+    if (player_opts.live.low_latency) {
         avctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
     }
 
     // lowres 是软解专属的缩小解码，开了就不走硬解
-    if (hwaccel && !stream_lowres && avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
+    if (player_opts.decode.hwaccel && !stream_lowres && avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
         try_enable_videotoolbox_decoding(avctx, codec);
     }
 }

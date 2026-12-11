@@ -67,13 +67,13 @@ static void live_on_packet(VideoState *is, AVPacket *pkt)
         return;
     }
     shown_pts = is->sync.vidclk.pts;
-    if (isnan(shown_pts) || pts - shown_pts <= 2.0 * latency_max_ms / 1000.0) {
+    if (isnan(shown_pts) || pts - shown_pts <= 2.0 * player_opts.live.latency_max_ms / 1000.0) {
         return;
     }
 
     is->live_latency.flushes++;
     av_log(NULL, AV_LOG_WARNING, "live: backlog %.0fms > %dms, jumping to keyframe at %.3f\n",
-           (pts - shown_pts) * 1000, 2 * latency_max_ms, pts);
+           (pts - shown_pts) * 1000, 2 * player_opts.live.latency_max_ms, pts);
     if (is->audio_track.stream_index >= 0) {
         packet_queue_flush(&is->audio_track.packetq);
     }
@@ -123,7 +123,7 @@ static int update_demuxer_pause_state(VideoState *is, AVFormatContext *ic)
 #if CONFIG_RTSP_DEMUXER || CONFIG_MMSH_PROTOCOL
     if (is->control.paused &&
             (!strcmp(ic->iformat->name, "rtsp") ||
-             (ic->pb && !strncmp(input_filename, "mmsh:", 5)))) {
+             (ic->pb && !strncmp(player_opts.input.filename, "mmsh:", 5)))) {
         /* wait 10 ms to avoid trying to get another packet */
         /* XXX: horrible */
         SDL_Delay(10);
@@ -204,7 +204,7 @@ static int queue_attached_picture(VideoState *is, AVPacket *pkt)
  */
 static int packet_queues_are_full(VideoState *is)
 {
-    if (infinite_buffer >= 1) {
+    if (player_opts.playback.infinite_buffer >= 1) {
         return 0;
     }
     return is->audio_track.packetq.size + is->video_track.packetq.size + is->subtitle_track.packetq.size > MAX_QUEUE_SIZE ||
@@ -226,9 +226,9 @@ static int loop_or_exit_on_playback_end(VideoState *is)
     if (is->control.paused || !audio_done || !video_done) {
         return 0;
     }
-    if (loop != 1 && (!loop || --loop)) {
-        stream_seek(is, start_time != AV_NOPTS_VALUE ? start_time : 0, 0, 0);
-    } else if (autoexit) {
+    if (player_opts.playback.loop != 1 && (!player_opts.playback.loop || --player_opts.playback.loop)) {
+        stream_seek(is, player_opts.playback.start_time != AV_NOPTS_VALUE ? player_opts.playback.start_time : 0, 0, 0);
+    } else if (player_opts.playback.autoexit) {
         return AVERROR_EOF;
     }
     return 0;
@@ -299,7 +299,7 @@ static ReadErrorAction handle_eof_or_read_error(VideoState *is, AVFormatContext 
         is->input.eof = 1;
     }
     if (ic->pb && ic->pb->error) {
-        return autoexit ? READ_ERROR_FAIL : READ_ERROR_STOP;
+        return player_opts.playback.autoexit ? READ_ERROR_FAIL : READ_ERROR_STOP;
     }
     wait_continue_read_signal(is, wait_mutex);
     return READ_ERROR_CONTINUE;
@@ -317,11 +317,11 @@ static int packet_is_in_play_range(AVFormatContext *ic, const AVPacket *pkt)
     int64_t stream_start_time = st->start_time;
     int64_t pkt_ts = pkt->pts == AV_NOPTS_VALUE ? pkt->dts : pkt->pts;
 
-    return duration == AV_NOPTS_VALUE ||
+    return player_opts.playback.duration == AV_NOPTS_VALUE ||
            (pkt_ts - (stream_start_time != AV_NOPTS_VALUE ? stream_start_time : 0)) *
            av_q2d(st->time_base) -
-           (double)(start_time != AV_NOPTS_VALUE ? start_time : 0) / 1000000
-           <= ((double)duration / 1000000);
+           (double)(player_opts.playback.start_time != AV_NOPTS_VALUE ? player_opts.playback.start_time : 0) / 1000000
+           <= ((double)player_opts.playback.duration / 1000000);
 }
 
 /**
@@ -335,7 +335,7 @@ static void enqueue_packet_to_stream_queue(VideoState *is, AVFormatContext *ic, 
 {
     int in_range = packet_is_in_play_range(ic, pkt);
 
-    if (low_latency && in_range) {
+    if (player_opts.live.low_latency && in_range) {
         live_on_packet(is, pkt);
     }
     if (pkt->stream_index == is->audio_track.stream_index && in_range) {
@@ -466,7 +466,7 @@ int read_thread(void *arg)
     /* 阶段 2：按输入设置播放参数，选出并打开音视频字幕流 */
     init_playback_params_from_input(is, ic);
     seek_to_start_time(is, ic);
-    if (show_status) {
+    if (player_opts.playback.show_status) {
         av_dump_format(ic, 0, is->input.filename, 0);
     }
     select_streams_to_play(ic, st_index);

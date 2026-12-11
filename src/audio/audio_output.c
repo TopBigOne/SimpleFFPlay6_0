@@ -23,7 +23,7 @@ static int audio_frame_too_late(VideoState *is, Frame *af)
 {
     double master, end, behind;
 
-    if (!low_latency || isnan(af->pts) || get_master_sync_type(is) == AV_SYNC_AUDIO_MASTER)
+    if (!player_opts.live.low_latency || isnan(af->pts) || get_master_sync_type(is) == AV_SYNC_AUDIO_MASTER)
         return 0;
     master = get_master_clock(is);
     if (isnan(master))
@@ -68,7 +68,7 @@ static int audio_frame_too_early(VideoState *is, Frame *af)
     // 只在"开始出声"时对齐截止时间（起播、从断音恢复、跳转后）；正在连续播放时绝不插静音，
     // 否则目标延迟 / 基准的小幅波动会让音频被反复判成"早了"，变成一段一段的（实测每秒约 10 次断音）。
     // 连续播放中的音画偏差交给 synchronize_audio 的 ±10% 采样补偿慢慢修正（同 NetEq：靠变速而不是插静音）。
-    if (!low_latency || !is->video_track.st || isnan(af->pts) || is->audio_out.running)
+    if (!player_opts.live.low_latency || !is->video_track.st || isnan(af->pts) || is->audio_out.running)
         return 0;
     rt = live_latency_render_time(&is->live_latency, af->pts);
     if (isnan(rt))
@@ -107,7 +107,7 @@ int audio_decode_frame(VideoState *is)
             return -1;
         if (af->serial == is->audio_track.packetq.serial) {
             // 和上一段接不上（跳关键帧 / 重连后 serial 变了，或时间戳跳了 20ms 以上）：当作重新开始出声
-            if (low_latency && is->audio_out.running &&
+            if (player_opts.live.low_latency && is->audio_out.running &&
                 (af->serial != is->audio_out.clock_serial ||
                  (!isnan(af->pts) && !isnan(is->audio_out.clock) && fabs(af->pts - is->audio_out.clock) > 0.02)))
                 is->audio_out.running = 0;
@@ -216,7 +216,7 @@ int audio_decode_frame(VideoState *is)
 
 static int smooth_enabled(void)
 {
-    return audio_smooth > 0 || (audio_smooth < 0 && low_latency);
+    return player_opts.live.audio_smooth > 0 || (player_opts.live.audio_smooth < 0 && player_opts.live.low_latency);
 }
 
 /**
@@ -343,7 +343,7 @@ int audio_open(void *opaque, AVChannelLayout *wanted_channel_layout, int wanted_
     wanted_spec.format = AUDIO_S16SYS;
     wanted_spec.silence = 0;
     // 低延迟模式：每秒回调 120 次，44.1k/48k 下缓冲 512 采样 ≈ 11ms（原版约 2048 采样 ≈ 46ms）
-    wanted_spec.samples = FFMAX(SDL_AUDIO_MIN_BUFFER_SIZE, 2 << av_log2(wanted_spec.freq / (low_latency ? 120 : SDL_AUDIO_MAX_CALLBACKS_PER_SEC)));
+    wanted_spec.samples = FFMAX(SDL_AUDIO_MIN_BUFFER_SIZE, 2 << av_log2(wanted_spec.freq / (player_opts.live.low_latency ? 120 : SDL_AUDIO_MAX_CALLBACKS_PER_SEC)));
     wanted_spec.callback = sdl_audio_callback;
     wanted_spec.userdata = opaque;
     while (!(audio_dev = SDL_OpenAudioDevice(NULL, 0, &wanted_spec, &spec, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE | SDL_AUDIO_ALLOW_CHANNELS_CHANGE))) {

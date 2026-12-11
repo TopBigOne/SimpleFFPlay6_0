@@ -18,7 +18,7 @@ static int queue_picture(VideoState *is, AVFrame *src_frame, double pts, double 
 #endif
 
     // 低延迟模式：在可能阻塞的 peek_writable 之前记录"解码完成时刻"，更新抖动估计和目标延迟
-    if (low_latency)
+    if (player_opts.live.low_latency)
         live_latency_on_frame(&is->live_latency, pts, av_gettime_relative() / 1000000.0);
 
     if (!(vp = frame_queue_peek_writable(&is->video_track.frameq)))
@@ -48,7 +48,7 @@ static int queue_picture(VideoState *is, AVFrame *src_frame, double pts, double 
 
 static int freeze_enabled(void)
 {
-    return freeze_on_corrupt > 0 || (freeze_on_corrupt < 0 && low_latency);
+    return player_opts.live.freeze_on_corrupt > 0 || (player_opts.live.freeze_on_corrupt < 0 && player_opts.live.low_latency);
 }
 
 /**
@@ -129,7 +129,7 @@ static int get_video_frame(VideoState *is, AVFrame *frame)
 
         frame->sample_aspect_ratio = av_guess_sample_aspect_ratio(is->input.ic, is->video_track.st, frame);
 
-        if (framedrop>0 || (framedrop && get_master_sync_type(is) != AV_SYNC_VIDEO_MASTER)) {
+        if (player_opts.playback.framedrop>0 || (player_opts.playback.framedrop && get_master_sync_type(is) != AV_SYNC_VIDEO_MASTER)) {
             if (frame->pts != AV_NOPTS_VALUE) {
                 double diff = dpts - get_master_clock(is);
                 if (!isnan(diff) && fabs(diff) < AV_NOSYNC_THRESHOLD &&
@@ -220,8 +220,8 @@ int video_thread(void *arg)
                 ret = AVERROR(ENOMEM);
                 goto the_end;
             }
-            graph->nb_threads = filter_nbthreads;
-            if ((ret = configure_video_filters(graph, is, vfilters_list ? vfilters_list[is->filters.vfilter_idx] : NULL, frame)) < 0) {
+            graph->nb_threads = player_opts.filter.filter_nbthreads;
+            if ((ret = configure_video_filters(graph, is, player_opts.filter.vfilters_list ? player_opts.filter.vfilters_list[is->filters.vfilter_idx] : NULL, frame)) < 0) {
                 SDL_Event event;
                 event.type = FF_QUIT_EVENT;
                 event.user.data1 = is;

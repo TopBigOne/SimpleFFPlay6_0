@@ -81,9 +81,9 @@ static void mark_frame_corrupt_if_pending(Decoder *d, AVFrame *frame)
  */
 static void select_video_frame_pts(AVFrame *frame)
 {
-    if (decoder_reorder_pts == -1) {
+    if (player_opts.decode.decoder_reorder_pts == -1) {
         frame->pts = frame->best_effort_timestamp;
-    } else if (!decoder_reorder_pts) {
+    } else if (!player_opts.decode.decoder_reorder_pts) {
         frame->pts = frame->pkt_dts;
     }
 }

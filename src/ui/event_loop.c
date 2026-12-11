@@ -24,10 +24,10 @@ void do_exit(VideoState *is)
         SDL_DestroyWindow(window);
     uninit_opts();
 #if CONFIG_AVFILTER
-    av_freep(&vfilters_list);
+    av_freep(&player_opts.filter.vfilters_list);
 #endif
     avformat_network_deinit();
-    if (show_status)
+    if (player_opts.playback.show_status)
         printf("\n");
     SDL_Quit();
     av_log(NULL, AV_LOG_QUIET, "%s", "");
@@ -67,7 +67,7 @@ void event_loop(VideoState *cur_stream)
         refresh_loop_wait_event(cur_stream, &event);
         switch (event.type) {
         case SDL_KEYDOWN:
-            if (exit_on_keydown || event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_q) {
+            if (player_opts.playback.exit_on_keydown || event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_q) {
                 do_exit(cur_stream);
                 break;
             }
@@ -113,8 +113,8 @@ void event_loop(VideoState *cur_stream)
                 break;
             case SDLK_w:
 #if CONFIG_AVFILTER
-                if (cur_stream->display.show_mode == SHOW_MODE_VIDEO && cur_stream->filters.vfilter_idx < nb_vfilters - 1) {
-                    if (++cur_stream->filters.vfilter_idx >= nb_vfilters)
+                if (cur_stream->display.show_mode == SHOW_MODE_VIDEO && cur_stream->filters.vfilter_idx < player_opts.filter.nb_vfilters - 1) {
+                    if (++cur_stream->filters.vfilter_idx >= player_opts.filter.nb_vfilters)
                         cur_stream->filters.vfilter_idx = 0;
                 } else {
                     cur_stream->filters.vfilter_idx = 0;
@@ -139,10 +139,10 @@ void event_loop(VideoState *cur_stream)
                 seek_chapter(cur_stream, -1);
                 break;
             case SDLK_LEFT:
-                incr = seek_interval ? -seek_interval : -10.0;
+                incr = player_opts.playback.seek_interval ? -player_opts.playback.seek_interval : -10.0;
                 goto do_seek;
             case SDLK_RIGHT:
-                incr = seek_interval ? seek_interval : 10.0;
+                incr = player_opts.playback.seek_interval ? player_opts.playback.seek_interval : 10.0;
                 goto do_seek;
             case SDLK_UP:
                 incr = 60.0;
@@ -150,7 +150,7 @@ void event_loop(VideoState *cur_stream)
             case SDLK_DOWN:
                 incr = -60.0;
             do_seek:
-                    if (seek_by_bytes) {
+                    if (player_opts.playback.seek_by_bytes) {
                         pos = -1;
                         if (pos < 0 && cur_stream->video_track.stream_index >= 0)
                             pos = frame_queue_last_pos(&cur_stream->video_track.frameq);
@@ -179,7 +179,7 @@ void event_loop(VideoState *cur_stream)
             }
             break;
         case SDL_MOUSEBUTTONDOWN:
-            if (exit_on_mousedown) {
+            if (player_opts.playback.exit_on_mousedown) {
                 do_exit(cur_stream);
                 break;
             }
@@ -208,7 +208,7 @@ void event_loop(VideoState *cur_stream)
                     break;
                 x = event.motion.x;
             }
-                if (seek_by_bytes || cur_stream->input.ic->duration <= 0) {
+                if (player_opts.playback.seek_by_bytes || cur_stream->input.ic->duration <= 0) {
                     uint64_t size =  avio_size(cur_stream->input.ic->pb);
                     stream_seek(cur_stream, size*x/cur_stream->display.width, 0, 1);
                 } else {
@@ -236,8 +236,8 @@ void event_loop(VideoState *cur_stream)
         case SDL_WINDOWEVENT:
             switch (event.window.event) {
                 case SDL_WINDOWEVENT_SIZE_CHANGED:
-                    screen_width  = cur_stream->display.width  = event.window.data1;
-                    screen_height = cur_stream->display.height = event.window.data2;
+                    player_opts.display.screen_width  = cur_stream->display.width  = event.window.data1;
+                    player_opts.display.screen_height = cur_stream->display.height = event.window.data2;
                     if (cur_stream->vis.texture) {
                         SDL_DestroyTexture(cur_stream->vis.texture);
                         cur_stream->vis.texture = NULL;

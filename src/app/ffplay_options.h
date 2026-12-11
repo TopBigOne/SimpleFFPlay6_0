@@ -3,7 +3,7 @@
 /**
  * @file
  * @brief 命令行选项表和帮助信息（parse_options 用）
- * @note 选项的值写到 common/player_options.h 里的全局变量
+ * @note 选项的值写到 common/player_options.h 里的 player_opts（按功能分组的 PlayerOptions 结构体）
  */
 
 #include "common/ffplay_common.h"

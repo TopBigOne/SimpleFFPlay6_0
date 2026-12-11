@@ -67,7 +67,7 @@ SimpleFFPlay6.0/
     ├── fftools/                     # FFmpeg 自带：cmdutils、opt_common、config.h（原样）
     ├── common/
     │   ├── ffplay_common.h          # FFmpeg/SDL 头文件、调优常量、同步/显示模式枚举
-    │   └── player_options.h/.c      # 命令行选项对应的全局变量
+    │   └── player_options.h/.c      # 命令行选项：全局 player_opts，按输入/显示/播放/解码/滤镜/直播分组
     ├── pipeline/                    # 数据管线
     │   ├── packet_queue.h/.c        # 压缩包队列（读线程 → 解码线程）
     │   ├── frame_queue.h/.c         # 解码帧环形队列（解码线程 → 显示/声卡）

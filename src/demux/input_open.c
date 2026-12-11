@@ -52,7 +52,7 @@ static int add_default_format_opts(void)
         scan_all_pmts_set = 1;
     }
     // 低延迟模式：探测阶段少缓存包、最多分析 1 秒（默认 5 秒），加快起播和重连
-    if (low_latency) {
+    if (player_opts.live.low_latency) {
         av_dict_set(&format_opts, "fflags", "nobuffer", AV_DICT_DONT_OVERWRITE);
         av_dict_set(&format_opts, "analyzeduration", "1000000", AV_DICT_DONT_OVERWRITE);
     }
@@ -91,7 +91,7 @@ static int probe_stream_info(VideoState *is, AVFormatContext **pic)
     AVDictionary **opts;
     int i, orig_nb_streams, err;
 
-    if (!find_stream_info) {
+    if (!player_opts.input.find_stream_info) {
         return 0;
     }
 
@@ -135,7 +135,7 @@ int open_input_first_time(VideoState *is, AVFormatContext **pic, AVDictionary **
             is->input.io_deadline = 0;
             return err;     // 选项写错了，重试也没用
         }
-        if (genpts) {
+        if (player_opts.input.genpts) {
             (*pic)->flags |= AVFMT_FLAG_GENPTS;
         }
         av_format_inject_global_side_data(*pic);
@@ -169,16 +169,16 @@ void init_playback_params_from_input(VideoState *is, AVFormatContext *ic)
         ic->pb->eof_reached = 0; // FIXME hack, ffplay maybe should not use avio_feof() to test for the end
     }
 
-    if (seek_by_bytes < 0) {
-        seek_by_bytes = !(ic->iformat->flags & AVFMT_NO_BYTE_SEEK) &&
+    if (player_opts.playback.seek_by_bytes < 0) {
+        player_opts.playback.seek_by_bytes = !(ic->iformat->flags & AVFMT_NO_BYTE_SEEK) &&
                         !!(ic->iformat->flags & AVFMT_TS_DISCONT) &&
                         strcmp("ogg", ic->iformat->name);
     }
 
     is->input.max_frame_duration = (ic->iformat->flags & AVFMT_TS_DISCONT) ? 10.0 : 3600.0;
 
-    if (!window_title && (t = av_dict_get(ic->metadata, "title", NULL, 0))) {
-        window_title = av_asprintf("%s - %s", t->value, input_filename);
+    if (!player_opts.display.window_title && (t = av_dict_get(ic->metadata, "title", NULL, 0))) {
+        player_opts.display.window_title = av_asprintf("%s - %s", t->value, player_opts.input.filename);
     }
 
     is->input.realtime = is_realtime(ic);
@@ -188,11 +188,11 @@ void seek_to_start_time(VideoState *is, AVFormatContext *ic)
 {
     int64_t timestamp;
 
-    if (start_time == AV_NOPTS_VALUE) {
+    if (player_opts.playback.start_time == AV_NOPTS_VALUE) {
         return;
     }
 
-    timestamp = start_time;
+    timestamp = player_opts.playback.start_time;
     /* add the stream start time */
     if (ic->start_time != AV_NOPTS_VALUE) {
         timestamp += ic->start_time;
@@ -213,32 +213,32 @@ void select_streams_to_play(AVFormatContext *ic, int st_index[AVMEDIA_TYPE_NB])
         AVStream *st = ic->streams[i];
         enum AVMediaType type = st->codecpar->codec_type;
         st->discard = AVDISCARD_ALL;
-        if (type >= 0 && wanted_stream_spec[type] && st_index[type] == -1) {
-            if (avformat_match_stream_specifier(ic, st, wanted_stream_spec[type]) > 0) {
+        if (type >= 0 && player_opts.streams.wanted_stream_spec[type] && st_index[type] == -1) {
+            if (avformat_match_stream_specifier(ic, st, player_opts.streams.wanted_stream_spec[type]) > 0) {
                 st_index[type] = i;
             }
         }
     }
     for (i = 0; i < AVMEDIA_TYPE_NB; i++) {
-        if (wanted_stream_spec[i] && st_index[i] == -1) {
-            av_log(NULL, AV_LOG_ERROR, "Stream specifier %s does not match any %s stream\n", wanted_stream_spec[i], av_get_media_type_string(i));
+        if (player_opts.streams.wanted_stream_spec[i] && st_index[i] == -1) {
+            av_log(NULL, AV_LOG_ERROR, "Stream specifier %s does not match any %s stream\n", player_opts.streams.wanted_stream_spec[i], av_get_media_type_string(i));
             st_index[i] = INT_MAX;
         }
     }
 
-    if (!video_disable) {
+    if (!player_opts.streams.video_disable) {
         st_index[AVMEDIA_TYPE_VIDEO] =
             av_find_best_stream(ic, AVMEDIA_TYPE_VIDEO,
                                 st_index[AVMEDIA_TYPE_VIDEO], -1, NULL, 0);
     }
-    if (!audio_disable) {
+    if (!player_opts.streams.audio_disable) {
         st_index[AVMEDIA_TYPE_AUDIO] =
             av_find_best_stream(ic, AVMEDIA_TYPE_AUDIO,
                                 st_index[AVMEDIA_TYPE_AUDIO],
                                 st_index[AVMEDIA_TYPE_VIDEO],
                                 NULL, 0);
     }
-    if (!video_disable && !subtitle_disable) {
+    if (!player_opts.streams.video_disable && !player_opts.streams.subtitle_disable) {
         st_index[AVMEDIA_TYPE_SUBTITLE] =
             av_find_best_stream(ic, AVMEDIA_TYPE_SUBTITLE,
                                 st_index[AVMEDIA_TYPE_SUBTITLE],
@@ -273,7 +273,7 @@ int open_selected_streams(VideoState *is, AVFormatContext *ic, const int st_inde
 {
     int video_open_ret = -1;
 
-    is->display.show_mode = show_mode;
+    is->display.show_mode = player_opts.display.show_mode;
     set_window_size_from_video(ic, st_index[AVMEDIA_TYPE_VIDEO]);
 
     if (st_index[AVMEDIA_TYPE_AUDIO] >= 0) {
@@ -299,12 +299,12 @@ int open_selected_streams(VideoState *is, AVFormatContext *ic, const int st_inde
 
 void configure_infinite_buffer(VideoState *is, AVFormatContext *ic)
 {
-    if (infinite_buffer < 0 && is->input.realtime) {
-        infinite_buffer = 1;
+    if (player_opts.playback.infinite_buffer < 0 && is->input.realtime) {
+        player_opts.playback.infinite_buffer = 1;
     }
     // 低延迟模式：读线程有多少读多少，不让数据堆在 socket 里；延迟由显示端按截止时间丢帧来控制
-    if (low_latency) {
-        infinite_buffer = 1;
+    if (player_opts.live.low_latency) {
+        player_opts.playback.infinite_buffer = 1;
         // 延迟估计依赖"包按实时节奏到达"，本地文件 / 点播会被一口气读完，估计会失真
         if (ic->pb && (ic->pb->seekable & AVIO_SEEKABLE_NORMAL)) {
             av_log(NULL, AV_LOG_WARNING, "-lowlatency is meant for live streams; '%s' looks seekable (file/VOD), playback timing may be wrong\n",

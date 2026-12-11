@@ -60,7 +60,7 @@ if (infinite_buffer < 1 &&
 }
 ```
 
-`-infbuf`（`infinite_buffer = 1`）会让这段判断失效，读线程有多少读多少。对 RTP/RTSP/UDP 源它会**自动打开**（[input_open.c](../src/demux/input_open.c) `configure_infinite_buffer()`），因为这类基于 UDP 的流如果不及时读，内核 socket 缓冲满了会直接丢包。
+`-infbuf`（`player_opts.playback.infinite_buffer = 1`）会让这段判断失效，读线程有多少读多少。对 RTP/RTSP/UDP 源它会**自动打开**（[input_open.c](../src/demux/input_open.c) `configure_infinite_buffer()`），因为这类基于 UDP 的流如果不及时读，内核 socket 缓冲满了会直接丢包。
 
 ### 2.2 音频输出：声卡那一段的缓冲
 

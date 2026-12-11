@@ -39,13 +39,13 @@ void video_refresh(void *opaque, double *remaining_time)
     if (!is->control.paused && get_master_sync_type(is) == AV_SYNC_EXTERNAL_CLOCK && is->input.realtime)
         check_external_clock_speed(is);
 
-    if (!display_disable && is->display.show_mode != SHOW_MODE_VIDEO && is->audio_track.st) {
+    if (!player_opts.display.display_disable && is->display.show_mode != SHOW_MODE_VIDEO && is->audio_track.st) {
         time = av_gettime_relative() / 1000000.0;
-        if (is->display.force_refresh || is->vis.last_vis_time + rdftspeed < time) {
+        if (is->display.force_refresh || is->vis.last_vis_time + player_opts.display.rdftspeed < time) {
             video_display(is);
             is->vis.last_vis_time = time;
         }
-        *remaining_time = FFMIN(*remaining_time, is->vis.last_vis_time + rdftspeed - time);
+        *remaining_time = FFMIN(*remaining_time, is->vis.last_vis_time + player_opts.display.rdftspeed - time);
     }
 
     if (is->video_track.st) {
@@ -77,7 +77,7 @@ retry:
              *   到了以后，如果后面那帧也已经到了显示时刻，说明当前帧已经过时，直接丢掉看更新的；
              *   否则显示当前帧。延迟估计还没就绪（render_time 为 NAN）时退回原版逻辑。
              */
-            if (low_latency && !is->control.step) {
+            if (player_opts.live.low_latency && !is->control.step) {
                 double rt = live_latency_render_time(&is->live_latency, vp->pts);
                 if (!isnan(rt)) {
                     time = av_gettime_relative() / 1000000.0;
@@ -117,7 +117,7 @@ show:
             is->watchdog.last_shown_us = av_gettime_relative();   // 看门狗：画面还在更新
             is->watchdog.pkts_since_shown = 0;
             live_metrics_on_frame_shown(&is->metrics,
-                low_latency ? live_latency_lag(&is->live_latency, vp->pts, is->watchdog.last_shown_us / 1000000.0) : NAN);
+                player_opts.live.low_latency ? live_latency_lag(&is->live_latency, vp->pts, is->watchdog.last_shown_us / 1000000.0) : NAN);
             SDL_LockMutex(is->video_track.frameq.mutex);
             if (!isnan(vp->pts))
                 update_video_pts(is, vp->pts, vp->pos, vp->serial);
@@ -126,7 +126,7 @@ show:
             if (frame_queue_nb_remaining(&is->video_track.frameq) > 1) {
                 Frame *nextvp = frame_queue_peek_next(&is->video_track.frameq);
                 duration = vp_duration(is, vp, nextvp);
-                if(!is->control.step && (framedrop>0 || (framedrop && get_master_sync_type(is) != AV_SYNC_VIDEO_MASTER)) && time > is->display.frame_timer + duration){
+                if(!is->control.step && (player_opts.playback.framedrop>0 || (player_opts.playback.framedrop && get_master_sync_type(is) != AV_SYNC_VIDEO_MASTER)) && time > is->display.frame_timer + duration){
                     is->display.frame_drops_late++;
                     frame_queue_next(&is->video_track.frameq);
                     goto retry;
@@ -175,12 +175,12 @@ show:
         }
 display:
         /* display picture */
-        if (!display_disable && is->display.force_refresh && is->display.show_mode == SHOW_MODE_VIDEO && is->video_track.frameq.rindex_shown)
+        if (!player_opts.display.display_disable && is->display.force_refresh && is->display.show_mode == SHOW_MODE_VIDEO && is->video_track.frameq.rindex_shown)
             video_display(is);
     }
     is->display.force_refresh = 0;
     live_metrics_tick(is);
-    if (show_status) {
+    if (player_opts.playback.show_status) {
         AVBPrint buf;
         static int64_t last_time;
         int64_t cur_time;
@@ -220,7 +220,7 @@ display:
                       is->video_track.st && is->video_track.decoder.avctx ? is->video_track.decoder.avctx->pts_correction_num_faulty_dts : 0,
                       is->video_track.st && is->video_track.decoder.avctx ? is->video_track.decoder.avctx->pts_correction_num_faulty_pts : 0);
             // 低延迟模式：lag = 当前画面比"最顺利情况"晚多少，tgt = 目标延迟，jump = 跳关键帧次数
-            if (low_latency && is->video_track.st && is->sync.vidclk.serial == is->video_track.packetq.serial) {
+            if (player_opts.live.low_latency && is->video_track.st && is->sync.vidclk.serial == is->video_track.packetq.serial) {
                 double lag = live_latency_lag(&is->live_latency, is->sync.vidclk.pts, cur_time / 1000000.0);
                 // au = 断音次数，aw = 等播放时刻次数，ad = 落后被丢的音频帧数
                 av_bprintf(&buf, "lag=%4.0fms tgt=%3.0fms jump=%d frz=%d wd=%d au=%d aw=%d ad=%d   \r",
@@ -228,7 +228,7 @@ display:
                            is->freeze.freeze_count, is->watchdog.trigger_count, is->audio_out.underruns, is->audio_out.waits, is->audio_out.drops);
             }
 
-            if (show_status == 1 && AV_LOG_INFO > av_log_get_level())
+            if (player_opts.playback.show_status == 1 && AV_LOG_INFO > av_log_get_level())
                 fprintf(stderr, "%s", buf.str);
             else
                 av_log(NULL, AV_LOG_INFO, "%s", buf.str);

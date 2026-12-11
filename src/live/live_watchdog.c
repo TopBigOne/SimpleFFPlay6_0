@@ -26,7 +26,7 @@ int watchdog_check(VideoState *is, AVFormatContext **pic, AVDictionary *reopen_o
     int64_t now = av_gettime_relative();
     int vidx;
 
-    if (!low_latency || is->video_track.stream_index < 0 || is->control.paused || is->control.step ||
+    if (!player_opts.live.low_latency || is->video_track.stream_index < 0 || is->control.paused || is->control.step ||
         !is->watchdog.last_shown_us || is->freeze.after_corruption) {
         return 0;
     }

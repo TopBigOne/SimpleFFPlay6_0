@@ -128,7 +128,7 @@ int configure_video_filters(AVFilterGraph *graph, VideoState *is, const char *vf
     last_filter = filt_ctx;                                                  \
 } while (0)
 
-    if (autorotate) {
+    if (player_opts.filter.autorotate) {
         double theta = 0.0;
         int32_t *displaymatrix = NULL;
         AVFrameSideData *sd = av_frame_get_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX);
@@ -176,7 +176,7 @@ int configure_audio_filters(VideoState *is, const char *afilters, int force_outp
     avfilter_graph_free(&is->filters.agraph);
     if (!(is->filters.agraph = avfilter_graph_alloc()))
         return AVERROR(ENOMEM);
-    is->filters.agraph->nb_threads = filter_nbthreads;
+    is->filters.agraph->nb_threads = player_opts.filter.filter_nbthreads;
 
     av_bprint_init(&bp, 0, AV_BPRINT_SIZE_AUTOMATIC);
 

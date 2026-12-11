@@ -168,7 +168,7 @@ static int get_audio_output_format(VideoState *is, AVCodecContext *avctx,
         return ret;
     }
     is->filters.audio_src.fmt  = avctx->sample_fmt;
-    if ((ret = configure_audio_filters(is, afilters, 0)) < 0) {
+    if ((ret = configure_audio_filters(is, player_opts.filter.afilters, 0)) < 0) {
         return ret;
     }
     sink = is->filters.out_audio_filter;
@@ -369,10 +369,10 @@ VideoState *stream_open(const char *filename,
         goto fail;
     }
 
-    if (live_latency_init(&is->live_latency, latency_min_ms, latency_max_ms) < 0) {
+    if (live_latency_init(&is->live_latency, player_opts.live.latency_min_ms, player_opts.live.latency_max_ms) < 0) {
         goto fail;
     }
-    if (live_metrics_open(&is->metrics, metrics_file, metrics_interval) < 0) {
+    if (live_metrics_open(&is->metrics, player_opts.live.metrics_file, player_opts.live.metrics_interval) < 0) {
         goto fail;
     }
 
@@ -380,19 +380,19 @@ VideoState *stream_open(const char *filename,
     init_clock(&is->sync.audclk, &is->audio_track.packetq.serial);
     init_clock(&is->sync.extclk, &is->sync.extclk.serial);
     is->audio_out.clock_serial = -1;
-    if (startup_volume < 0) {
-        av_log(NULL, AV_LOG_WARNING, "-volume=%d < 0, setting to 0\n", startup_volume);
+    if (player_opts.playback.startup_volume < 0) {
+        av_log(NULL, AV_LOG_WARNING, "-volume=%d < 0, setting to 0\n", player_opts.playback.startup_volume);
     }
-    if (startup_volume > 100) {
-        av_log(NULL, AV_LOG_WARNING, "-volume=%d > 100, setting to 100\n", startup_volume);
+    if (player_opts.playback.startup_volume > 100) {
+        av_log(NULL, AV_LOG_WARNING, "-volume=%d > 100, setting to 100\n", player_opts.playback.startup_volume);
     }
-    startup_volume = av_clip(startup_volume, 0, 100);
-    startup_volume = av_clip(SDL_MIX_MAXVOLUME * startup_volume / 100, 0, SDL_MIX_MAXVOLUME);
-    is->audio_out.volume = startup_volume;
+    player_opts.playback.startup_volume = av_clip(player_opts.playback.startup_volume, 0, 100);
+    player_opts.playback.startup_volume = av_clip(SDL_MIX_MAXVOLUME * player_opts.playback.startup_volume / 100, 0, SDL_MIX_MAXVOLUME);
+    is->audio_out.volume = player_opts.playback.startup_volume;
     is->audio_out.muted = 0;
-    is->sync.av_sync_type = av_sync_type;
+    is->sync.av_sync_type = player_opts.playback.av_sync_type;
     // 低延迟模式以视频为主时钟：安防场景"看到此刻"优先，音频落后就丢帧跟上视频
-    if (low_latency) {
+    if (player_opts.live.low_latency) {
         is->sync.av_sync_type = AV_SYNC_VIDEO_MASTER;
     }
     is->read.tid     = SDL_CreateThread(read_thread, "read_thread", is);

@@ -89,7 +89,7 @@ static int upload_texture(SDL_Texture **tex, AVFrame *frame, struct SwsContext *
             /* This should only happen if we are not using avfilter... */
             *img_convert_ctx = sws_getCachedContext(*img_convert_ctx,
                 frame->width, frame->height, frame->format, frame->width, frame->height,
-                AV_PIX_FMT_BGRA, sws_flags, NULL, NULL, NULL);
+                AV_PIX_FMT_BGRA, player_opts.display.sws_flags, NULL, NULL, NULL);
             if (*img_convert_ctx != NULL) {
                 uint8_t *pixels[4];
                 int pitch[4];
@@ -232,28 +232,28 @@ void video_image_display(VideoState *is)
 void set_default_window_size(int width, int height, AVRational sar)
 {
     SDL_Rect rect;
-    int max_width  = screen_width  ? screen_width  : INT_MAX;
-    int max_height = screen_height ? screen_height : INT_MAX;
+    int max_width  = player_opts.display.screen_width  ? player_opts.display.screen_width  : INT_MAX;
+    int max_height = player_opts.display.screen_height ? player_opts.display.screen_height : INT_MAX;
     if (max_width == INT_MAX && max_height == INT_MAX)
         max_height = height;
     calculate_display_rect(&rect, 0, 0, max_width, max_height, width, height, sar);
-    default_width  = rect.w;
-    default_height = rect.h;
+    player_opts.display.default_width  = rect.w;
+    player_opts.display.default_height = rect.h;
 }
 
 int video_open(VideoState *is)
 {
     int w,h;
 
-    w = screen_width ? screen_width : default_width;
-    h = screen_height ? screen_height : default_height;
+    w = player_opts.display.screen_width ? player_opts.display.screen_width : player_opts.display.default_width;
+    h = player_opts.display.screen_height ? player_opts.display.screen_height : player_opts.display.default_height;
 
-    if (!window_title)
-        window_title = input_filename;
-    SDL_SetWindowTitle(window, window_title);
+    if (!player_opts.display.window_title)
+        player_opts.display.window_title = player_opts.input.filename;
+    SDL_SetWindowTitle(window, player_opts.display.window_title);
 
     SDL_SetWindowSize(window, w, h);
-    SDL_SetWindowPosition(window, screen_left, screen_top);
+    SDL_SetWindowPosition(window, player_opts.display.screen_left, player_opts.display.screen_top);
     if (is_full_screen)
         SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN_DESKTOP);
     SDL_ShowWindow(window);

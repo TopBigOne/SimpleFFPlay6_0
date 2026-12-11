@@ -16,7 +16,7 @@
 
 int reconnect_enabled(void)
 {
-    return live_reconnect > 0 || (live_reconnect < 0 && low_latency);
+    return player_opts.live.live_reconnect > 0 || (player_opts.live.live_reconnect < 0 && player_opts.live.low_latency);
 }
 
 int is_fatal_open_error(int err)
@@ -82,12 +82,12 @@ static int open_input(VideoState *is, AVFormatContext **out, AVDictionary *opts_
     }
     av_dict_free(&opts);
     if (err >= 0) {
-        if (genpts) {
+        if (player_opts.input.genpts) {
             nic->flags |= AVFMT_FLAG_GENPTS;
         }
         av_format_inject_global_side_data(nic);
     }
-    if (err >= 0 && find_stream_info) {
+    if (err >= 0 && player_opts.input.find_stream_info) {
         AVDictionary **sopts = setup_find_stream_info_opts(nic, codec_opts);
         int orig_nb_streams = nic->nb_streams;
 
@@ -201,14 +201,14 @@ int handle_disconnect(VideoState *is, AVFormatContext **pic, AVDictionary *reope
         char max_str[16] = "unlimited";
 
         (*retry_count)++;
-        if (reconnect_max > 0 && *retry_count > reconnect_max) {
+        if (player_opts.live.reconnect_max > 0 && *retry_count > player_opts.live.reconnect_max) {
             av_log(NULL, AV_LOG_ERROR, "live: giving up after %d consecutive failures without progress (last error: %s)\n",
-                   reconnect_max, av_err2str(err));
+                   player_opts.live.reconnect_max, av_err2str(err));
             return err;
         }
         delay_ms = FFMIN((*retry_count - 1) * LIVE_RETRY_STEP_MS, LIVE_RETRY_MAX_MS);
-        if (reconnect_max > 0) {
-            snprintf(max_str, sizeof(max_str), "%d", reconnect_max);
+        if (player_opts.live.reconnect_max > 0) {
+            snprintf(max_str, sizeof(max_str), "%d", player_opts.live.reconnect_max);
         }
         av_log(NULL, AV_LOG_WARNING, "live: %s (%s), reconnecting in %.0fs (attempt %d/%s)\n",
                first ? first_msg : "reconnect failed",
