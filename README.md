@@ -121,7 +121,6 @@ ffplay 原有选项全部保留（`-h` 查看）。新增的选项：
 ```
 SimpleFFPlay6.0/
 ├── CMakeLists.txt
-├── origin/ffplay.c                   # 原版 ffplay.c，不参与编译，仅供对照
 ├── docs/                             # 设计文档（见"文档导航"）
 ├── tests/live/                       # 直播故障注入测试集
 ├── .claude/skills/                   # 开发约定（见"开发约定"）
@@ -176,7 +175,7 @@ SimpleFFPlay6.0/
 - 散落的全局变量收进了结构体：选项在 `player_opts`，播放状态在 `VideoState` 的子结构体里。
 - 控制语句统一带 `{}`。
 
-每次重构都和重构前的版本做过回归对比，行为一致。想对照原版逻辑时看 `origin/ffplay.c`。
+每次重构都和重构前的版本做过回归对比，行为一致。想对照原版逻辑时看 FFmpeg 6.0 的 `fftools/ffplay.c`，或 `git show 16178da:origin/ffplay.c`。
 
 ### 线程关系
 
