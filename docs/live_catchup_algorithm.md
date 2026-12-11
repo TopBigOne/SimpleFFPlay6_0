@@ -74,11 +74,11 @@ target = clamp(target, latency_min, latency_max)              // 默认 [30ms, 3
 
 前 30 帧之后，每帧的 `e − mean` 先限制在 ±3.5σ（σ 至少 5ms）再参与更新，避免一个几秒的异常值把目标顶满好几秒（同 WebRTC jitter_estimator，详见 [live_reliability.md](live_reliability.md) §2）。
 
-| 设计点 | 原因 | WebRTC 对应 |
-|---|---|---|
-| 用解码完成时刻而不是到达时刻算 `e` | 把解码耗时也算进去，不用单独估计解码 p95 | `VCMTiming`：target = jitter + decode_p95 + render_delay |
-| 2.33σ | 约 99% 的帧能在截止前就绪 | `JitterEstimator` 输出 `2.33σ` |
-| 涨快降慢 | 刚抖过就多留余量；平稳后慢慢压低，画面不会突然快进 | `kDelayMaxChangeMsPerS = 100` |
+| 设计点                             | 原因                                               | WebRTC 对应                                              |
+|------------------------------------|----------------------------------------------------|----------------------------------------------------------|
+| 用解码完成时刻而不是到达时刻算 `e` | 把解码耗时也算进去，不用单独估计解码 p95           | `VCMTiming`：target = jitter + decode_p95 + render_delay |
+| 2.33σ                              | 约 99% 的帧能在截止前就绪                          | `JitterEstimator` 输出 `2.33σ`                           |
+| 涨快降慢                           | 刚抖过就多留余量；平稳后慢慢压低，画面不会突然快进 | `kDelayMaxChangeMsPerS = 100`                            |
 
 ## 4. 追帧：按截止时刻显示和丢帧（主线程）
 
@@ -121,12 +121,12 @@ if 积压 > 2 × latency_max（默认 600ms）:
 
 低延迟模式**以视频为主时钟**（[stream.c:385](../src/demux/stream.c#L385)），音频去追视频（[audio_output.c](../src/audio/audio_output.c)）：
 
-| 情况 | 处理 | 位置 |
-|---|---|---|
-| 开始出声时（起播、断音后、接不上时）音频帧还没到截止时刻 | 不取走这帧，先输出静音等待；**连续播放中不再检查** | `audio_frame_too_early()` |
-| 音频落后视频 80ms~0.5 秒（音频稳定晚到） | 不丢，接受这个滞后继续连续播放，同步目标随之放宽 | `audio_frame_too_late()` |
-| 音频落后视频 0.5 秒以上 | 丢掉（卡顿后的积压） | 同上 |
-| 其余小偏差 | ffplay 原有 `synchronize_audio` 的 ±10% 采样补偿 | [av_sync.c](../src/sync/av_sync.c) |
+| 情况                                                     | 处理                                               | 位置                               |
+|----------------------------------------------------------|----------------------------------------------------|------------------------------------|
+| 开始出声时（起播、断音后、接不上时）音频帧还没到截止时刻 | 不取走这帧，先输出静音等待；**连续播放中不再检查** | `audio_frame_too_early()`          |
+| 音频落后视频 80ms~0.5 秒（音频稳定晚到）                 | 不丢，接受这个滞后继续连续播放，同步目标随之放宽   | `audio_frame_too_late()`           |
+| 音频落后视频 0.5 秒以上                                  | 丢掉（卡顿后的积压）                               | 同上                               |
+| 其余小偏差                                               | ffplay 原有 `synchronize_audio` 的 ±10% 采样补偿   | [av_sync.c](../src/sync/av_sync.c) |
 
 - **为什么要"没到时刻先静音"**：视频要等到截止时刻才显示，音频如果解出就播，会比画面超前约 `target`。加上这条后实测音画差从 +50ms 降到 ±10ms 以内。原则同 WebRTC 音画同步：谁快就给谁加延迟。
 - 判断"到没到"时减去了约 2 个声卡缓冲的时长：这次写进 SDL 的数据要过这么久才真正响。
@@ -134,13 +134,13 @@ if 积压 > 2 × latency_max（默认 600ms）:
 
 ## 7. 其他配套改动
 
-| 改动 | 作用 | 位置 |
-|---|---|---|
-| 读线程不停读（`infinite_buffer = 1`） | 数据不积在 socket 里，延迟统一由显示端控制 | [read_thread.c:469](../src/demux/read_thread.c#L469) |
-| `fflags nobuffer` | 探测阶段少缓存 | [read_thread.c](../src/demux/read_thread.c) |
-| `analyzeduration` 默认 1 秒（原 5 秒） | 起播和重连快约 4 秒 | [read_thread.c:320](../src/demux/read_thread.c#L320) |
-| `AV_CODEC_FLAG_LOW_DELAY` | 解码器不为 B 帧攒帧，**摄像头必须关闭 B 帧** | [stream.c:220](../src/demux/stream.c#L220) |
-| 断线自动重连 | 重连后 `live_latency_reset()` 重建 base，新连接的时间戳可能从头开始 | [read_thread.c](../src/demux/read_thread.c) `handle_disconnect()` |
+| 改动                                   | 作用                                                                | 位置                                                              |
+|----------------------------------------|---------------------------------------------------------------------|-------------------------------------------------------------------|
+| 读线程不停读（`infinite_buffer = 1`）  | 数据不积在 socket 里，延迟统一由显示端控制                          | [read_thread.c:469](../src/demux/read_thread.c#L469)              |
+| `fflags nobuffer`                      | 探测阶段少缓存                                                      | [read_thread.c](../src/demux/read_thread.c)                       |
+| `analyzeduration` 默认 1 秒（原 5 秒） | 起播和重连快约 4 秒                                                 | [read_thread.c:320](../src/demux/read_thread.c#L320)              |
+| `AV_CODEC_FLAG_LOW_DELAY`              | 解码器不为 B 帧攒帧，**摄像头必须关闭 B 帧**                        | [stream.c:220](../src/demux/stream.c#L220)                        |
+| 断线自动重连                           | 重连后 `live_latency_reset()` 重建 base，新连接的时间戳可能从头开始 | [read_thread.c](../src/demux/read_thread.c) `handle_disconnect()` |
 
 用户自己给了 `-fflags`、`-analyzeduration` 时以用户的为准。
 
@@ -148,11 +148,11 @@ if 积压 > 2 × latency_max（默认 600ms）:
 
 借鉴 WebRTC 的规则：**参考链不完整的帧永远不显示**。丢包后，后面的 P 帧都参考了坏数据，即使它们自己解码"成功"也会花屏，所以从损坏那一帧起全部丢弃，画面停在最后一个好帧，直到下一个干净的关键帧。
 
-| 损坏信号 | 来源 | 位置 |
-|---|---|---|
-| 包被标记 `AV_PKT_FLAG_CORRUPT` | MPEG-TS 连续计数器断了 / PES 长度不对 | [decoder.c](../src/pipeline/decoder.c)：libavcodec 6.0 不会把它传到帧上，这里自己补成 `FF_DECODE_ERROR_INVALID_BITSTREAM` |
-| `avcodec_send_packet` 报错 | 硬解失败、码流无效 | 同上 |
-| 帧的 `decode_error_flags` / `AV_FRAME_FLAG_CORRUPT` | H.264 软解发现条带错误、做了错误掩盖 | libavcodec |
+| 损坏信号                                            | 来源                                  | 位置                                                                                                                      |
+|-----------------------------------------------------|---------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
+| 包被标记 `AV_PKT_FLAG_CORRUPT`                      | MPEG-TS 连续计数器断了 / PES 长度不对 | [decoder.c](../src/pipeline/decoder.c)：libavcodec 6.0 不会把它传到帧上，这里自己补成 `FF_DECODE_ERROR_INVALID_BITSTREAM` |
+| `avcodec_send_packet` 报错                          | 硬解失败、码流无效                    | 同上                                                                                                                      |
+| 帧的 `decode_error_flags` / `AV_FRAME_FLAG_CORRUPT` | H.264 软解发现条带错误、做了错误掩盖  | libavcodec                                                                                                                |
 
 判断逻辑在 [video_decoder_thread.c](../src/video/video_decoder_thread.c) 的 `frame_integrity_ok()`：
 
@@ -172,15 +172,15 @@ if 积压 > 2 × latency_max（默认 600ms）:
 ./SimpleFFPlay6_0 -lowlatency -stats rtsp://摄像头地址
 ```
 
-| 参数 | 默认 | 含义 |
-|---|---|---|
-| `-lowlatency` | 关 | 打开本算法 |
-| `-latency_min` | 30 | 目标延迟下限（ms） |
-| `-latency_max` | 300 | 目标延迟上限（ms）；积压超过它的 2 倍就跳关键帧 |
-| `-freeze_on_corrupt` | 随 `-lowlatency` | 丢包 / 解码出错时冻结在最后一个好帧，等关键帧恢复 |
-| `-audio_smooth` | 随 `-lowlatency` | 音频断音 / 跳变处淡入淡出（见 live_reliability.md） |
-| `-metrics_file` / `-metrics_interval` | 不输出 / 5 秒 | 运行指标（见 live_reliability.md） |
-| `-live_reconnect` / `-reconnect_max` | 随 `-lowlatency` / 6 | 断线重连（0 = 无限重试） |
+| 参数                                  | 默认                 | 含义                                                |
+|---------------------------------------|----------------------|-----------------------------------------------------|
+| `-lowlatency`                         | 关                   | 打开本算法                                          |
+| `-latency_min`                        | 30                   | 目标延迟下限（ms）                                  |
+| `-latency_max`                        | 300                  | 目标延迟上限（ms）；积压超过它的 2 倍就跳关键帧     |
+| `-freeze_on_corrupt`                  | 随 `-lowlatency`     | 丢包 / 解码出错时冻结在最后一个好帧，等关键帧恢复   |
+| `-audio_smooth`                       | 随 `-lowlatency`     | 音频断音 / 跳变处淡入淡出（见 live_reliability.md） |
+| `-metrics_file` / `-metrics_interval` | 不输出 / 5 秒        | 运行指标（见 live_reliability.md）                  |
+| `-live_reconnect` / `-reconnect_max`  | 随 `-lowlatency` / 6 | 断线重连（0 = 无限重试）                            |
 
 `-stats` 状态行末尾会多出：
 
@@ -188,15 +188,15 @@ if 积压 > 2 × latency_max（默认 600ms）:
 lag=  42ms tgt= 30ms jump=1 frz=0 wd=0 au=0 aw=1 ad=0
 ```
 
-| 字段 | 含义 |
-|---|---|
-| `lag` | 当前画面比"最顺利情况"晚了多少 = 现在 − 画面 pts − base |
-| `tgt` | 当前目标延迟 |
-| `jump` | 累计跳关键帧次数 |
-| `frz` | 累计因损坏冻结的次数 |
-| `wd` | 看门狗触发次数 |
-| `au` / `aw` / `ad` | 音频断音 / 等截止时间 / 落后被丢的次数 |
-| `fd`（原有字段） | 累计丢帧数 |
+| 字段               | 含义                                                    |
+|--------------------|---------------------------------------------------------|
+| `lag`              | 当前画面比"最顺利情况"晚了多少 = 现在 − 画面 pts − base |
+| `tgt`              | 当前目标延迟                                            |
+| `jump`             | 累计跳关键帧次数                                        |
+| `frz`              | 累计因损坏冻结的次数                                    |
+| `wd`               | 看门狗触发次数                                          |
+| `au` / `aw` / `ad` | 音频断音 / 等截止时间 / 落后被丢的次数                  |
+| `fd`（原有字段）   | 累计丢帧数                                              |
 
 注意 `lag` **不是端到端延迟**：它不含摄像头编码和网络最低传输时间（这部分在 base 里，播放器测不到）。端到端延迟要用真实摄像头对着秒表拍屏幕来测。
 
@@ -204,12 +204,12 @@ lag=  42ms tgt= 30ms jump=1 frz=0 wd=0 au=0 aw=1 ad=0
 
 环境：本机回环，FFmpeg 实时推 640×360 25fps H.264（无 B 帧，1 秒一个关键帧）+ AAC 的 UDP MPEG-TS 流，中间用转发脚本制造卡顿。
 
-| 场景 | 结果 |
-|---|---|
-| 稳态 | `lag` 中位数 54~71ms，95% 分位 88ms，目标约 30~55ms，无误跳、无误丢 |
-| 卡顿 1.5 秒后数据涌入 | 积压超过 600ms 触发一次跳关键帧，`lag` 回到约 320ms，随后 `tgt` 按每秒约 100ms 回落，约 3 秒后稳定在 40~55ms |
-| 音画同步 | 加"没到时刻先静音"前 A-V ≈ +50ms，加后 ±10ms 以内 |
-| UDP 中断 6 秒（触发重连） | 数据恢复后连续跳关键帧消化积压，最终 `lag` 42ms |
+| 场景                      | 结果                                                                                                         |
+|---------------------------|--------------------------------------------------------------------------------------------------------------|
+| 稳态                      | `lag` 中位数 54~71ms，95% 分位 88ms，目标约 30~55ms，无误跳、无误丢                                          |
+| 卡顿 1.5 秒后数据涌入     | 积压超过 600ms 触发一次跳关键帧，`lag` 回到约 320ms，随后 `tgt` 按每秒约 100ms 回落，约 3 秒后稳定在 40~55ms |
+| 音画同步                  | 加"没到时刻先静音"前 A-V ≈ +50ms，加后 ±10ms 以内                                                            |
+| UDP 中断 6 秒（触发重连） | 数据恢复后连续跳关键帧消化积压，最终 `lag` 42ms                                                              |
 
 ## 10. 已知限制
 
