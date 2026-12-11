@@ -66,6 +66,8 @@ set(SOURCE_FILES
         src/pipeline/frame_queue.c
         src/pipeline/decoder.h
         src/pipeline/decoder.c
+        src/pipeline/decoder_context.h
+        src/pipeline/decoder_context.c
 
         # 时钟与音画同步
         src/sync/clock.h
@@ -81,6 +83,8 @@ set(SOURCE_FILES
         # 解复用：读线程、流的打开/关闭
         src/demux/read_thread.h
         src/demux/read_thread.c
+        src/demux/input_open.h
+        src/demux/input_open.c
         src/demux/stream.h
         src/demux/stream.c
 
@@ -94,6 +98,8 @@ set(SOURCE_FILES
         src/video/sdl_texture_format.h
         src/video/video_decoder_thread.h
         src/video/video_decoder_thread.c
+        src/video/videotoolbox_hwaccel.h
+        src/video/videotoolbox_hwaccel.c
         src/video/video_refresh.h
         src/video/video_refresh.c
         src/video/video_render.h
@@ -116,6 +122,10 @@ set(SOURCE_FILES
         src/live/audio_smooth.c
         src/live/live_metrics.h
         src/live/live_metrics.c
+        src/live/live_reconnect.h
+        src/live/live_reconnect.c
+        src/live/live_watchdog.h
+        src/live/live_watchdog.c
 
         # 界面：SDL 句柄、事件循环
         src/ui/sdl_context.h

@@ -31,7 +31,7 @@ typedef struct Decoder {
  * @param[in] d                 解码器
  * @param[in] avctx             已打开的解码上下文，所有权交给 d
  * @param[in] queue             取包的队列
- * @param[in] empty_queue_cond  队列空时要 signal 的条件变量（is->continue_read_thread）
+ * @param[in] empty_queue_cond  队列空时要 signal 的条件变量（is->read.continue_read_cond）
  * @return 0 = 成功；AVERROR(ENOMEM) = 失败
  */
 int decoder_init(Decoder *d, AVCodecContext *avctx, PacketQueue *queue, SDL_cond *empty_queue_cond);
@@ -41,7 +41,7 @@ int decoder_init(Decoder *d, AVCodecContext *avctx, PacketQueue *queue, SDL_cond
  * @param[in]  d      解码器
  * @param[out] frame  音视频帧（字幕流传 NULL）
  * @param[out] sub    字幕（音视频流传 NULL）
- * @return 1 = 拿到一帧；0 = 解码结束（EOF）；-1 = 队列 abort
+ * @return 1 = 拿到一帧；0 = 解码结束（EOF）；-1 = 队列 abort；AVERROR(ENOMEM) = 下载硬解帧时分配失败
  * @note 遇到 serial 变化（seek）会 flush 解码器
  */
 int decoder_decode_frame(Decoder *d, AVFrame *frame, AVSubtitle *sub);

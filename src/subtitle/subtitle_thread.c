@@ -12,10 +12,10 @@ int subtitle_thread(void *arg)
     double pts;
 
     for (;;) {
-        if (!(sp = frame_queue_peek_writable(&is->subpq)))
+        if (!(sp = frame_queue_peek_writable(&is->subtitle_track.frameq)))
             return 0;
 
-        if ((got_subtitle = decoder_decode_frame(&is->subdec, NULL, &sp->sub)) < 0)
+        if ((got_subtitle = decoder_decode_frame(&is->subtitle_track.decoder, NULL, &sp->sub)) < 0)
             break;
 
         pts = 0;
@@ -24,13 +24,13 @@ int subtitle_thread(void *arg)
             if (sp->sub.pts != AV_NOPTS_VALUE)
                 pts = sp->sub.pts / (double)AV_TIME_BASE;
             sp->pts = pts;
-            sp->serial = is->subdec.pkt_serial;
-            sp->width = is->subdec.avctx->width;
-            sp->height = is->subdec.avctx->height;
+            sp->serial = is->subtitle_track.decoder.pkt_serial;
+            sp->width = is->subtitle_track.decoder.avctx->width;
+            sp->height = is->subtitle_track.decoder.avctx->height;
             sp->uploaded = 0;
 
             /* now we can update the picture count */
-            frame_queue_push(&is->subpq);
+            frame_queue_push(&is->subtitle_track.frameq);
         } else if (got_subtitle) {
             avsubtitle_free(&sp->sub);
         }

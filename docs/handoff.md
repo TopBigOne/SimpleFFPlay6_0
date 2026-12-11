@@ -17,12 +17,12 @@ SimpleFFPlay6.0：把 FFmpeg 6.0 的 `ffplay.c` 拆成模块化的 C 工程（`s
 
 | 功能 | 关键位置 | 说明文档 |
 |---|---|---|
-| VideoToolbox 硬解（默认开，`-nohwaccel` 关） | [stream.c](../src/demux/stream.c) `setup_videotoolbox()`、[decoder.c](../src/pipeline/decoder.c) 硬件帧下载 | — |
+| VideoToolbox 硬解（默认开，`-nohwaccel` 关） | [videotoolbox_hwaccel.c](../src/video/videotoolbox_hwaccel.c) `try_enable_videotoolbox_decoding()`、[decoder.c](../src/pipeline/decoder.c) 硬件帧下载 | — |
 | 追帧：WebRTC 式截止时间显示 / 丢帧 / 积压跳关键帧 / 音频跟视频 | [live/live_latency.c](../src/live/live_latency.c)、[video_refresh.c](../src/video/video_refresh.c)、[read_thread.c](../src/demux/read_thread.c) `live_on_packet()` | [live_catchup_algorithm.md](live_catchup_algorithm.md) |
-| 断线重连 + 首次连接重试（0/1/2/3/4/5s，连续 6 次无进展放弃，同 ExoPlayer） | [read_thread.c](../src/demux/read_thread.c) `open_input()` / `reopen_input()` / `handle_disconnect()` | 同上 §7 |
+| 断线重连 + 首次连接重试（0/1/2/3/4/5s，连续 6 次无进展放弃，同 ExoPlayer） | [live_reconnect.c](../src/live/live_reconnect.c) `open_input()` / `reopen_input()` / `handle_disconnect()` | 同上 §7 |
 | 丢包不花屏：冻结在最后一个好帧等关键帧 | [video_decoder_thread.c](../src/video/video_decoder_thread.c) `frame_integrity_ok()`、[decoder.c](../src/pipeline/decoder.c) 损坏标记传递 | 同上 §7.1 |
 | 故障注入测试集（11 个场景） | [tests/live/](../tests/live/) | [tests/live/README.md](../tests/live/README.md) |
-| **第 4 步** 看门狗：数据在到但 3 秒没新画面 → 清队列 → 重建解码器 → 重连 | [read_thread.c](../src/demux/read_thread.c) `watchdog_check()` | **待写**（见 §4） |
+| **第 4 步** 看门狗：数据在到但 3 秒没新画面 → 清队列 → 重建解码器 → 重连 | [live_watchdog.c](../src/live/live_watchdog.c) `watchdog_check()` | **待写**（见 §4） |
 | 抖动估计 ±3.5σ 限幅（前 30 帧不限） | [live_latency.c](../src/live/live_latency.c) `live_latency_on_frame()` | **待补进** live_catchup_algorithm.md §3.2 |
 | **第 5 步** 音频衔接：断音 5ms 渐弱、恢复 / 跳变 5ms 交叉淡化（NetEq Expand/Merge 简化版） | [live/audio_smooth.c](../src/live/audio_smooth.c)、[audio_output.c](../src/audio/audio_output.c) | **待写**（见 §4） |
 
@@ -66,12 +66,12 @@ tests/live/audio_ab.sh stall_on --stall 8:1.5 --
 | 开衔接，旧逻辑 | 约 7 段/秒 | 0 |
 | 开衔接，`ff4d4ee`（只在开始出声时对齐截止时间） | **约 2.4 段/秒**（8.2 秒 20 段） | 0 |
 
-根因（已修一部分）：[audio_output.c](../src/audio/audio_output.c) 的 `audio_frame_too_early()` 让音频等到视频的截止时间再出声。原来每一帧都检查，目标延迟 / base 的小波动让连续播放的音频被反复判成"早了"而插静音。现在只在 `audio_running == 0`（起播、断音后、接不上时）才检查。
+根因（已修一部分）：[audio_output.c](../src/audio/audio_output.c) 的 `audio_frame_too_early()` 让音频等到视频的截止时间再出声。原来每一帧都检查，目标延迟 / base 的小波动让连续播放的音频被反复判成"早了"而插静音。现在只在 `audio_out.running == 0`（起播、断音后、接不上时）才检查。
 
 还剩约 2.4 段/秒，没查。线索：
-1. **先打点区分来源**：`VideoState` 里已有计数器 `audio_underruns`（正在出声时没数据）、`audio_waits`（等截止时间）、`audio_drops`（落后视频被丢），但没有输出。把它们加到 `-stats` 行，跑 `audio_ab.sh clean_on`，看是哪一个在涨。
-2. `audio_decode_frame()` 里"接不上就当作重新开始"的判断用的是 `|af->pts − audio_clock| > 20ms`。MPEG-TS 里 AAC 帧时间戳若有抖动（一帧 1024 采样 ≈ 21.3ms），可能频繁误判 → `audio_running = 0` → 又去等截止时间。可以打日志确认，或把阈值改成按帧长比例。
-3. `audio_frame_too_late()`（落后视频 80ms 就丢）也会造成断口：丢帧后衔接处理会淡入淡出，但如果频繁触发就是断音。看 `audio_drops`。
+1. **先打点区分来源**：`VideoState` 里已有计数器 `audio_out.underruns`（正在出声时没数据）、`audio_out.waits`（等截止时间）、`audio_out.drops`（落后视频被丢），但没有输出。把它们加到 `-stats` 行，跑 `audio_ab.sh clean_on`，看是哪一个在涨。
+2. `audio_decode_frame()` 里"接不上就当作重新开始"的判断用的是 `|af->pts − audio_out.clock| > 20ms`。MPEG-TS 里 AAC 帧时间戳若有抖动（一帧 1024 采样 ≈ 21.3ms），可能频繁误判 → `audio_out.running = 0` → 又去等截止时间。可以打日志确认，或把阈值改成按帧长比例。
+3. `audio_frame_too_late()`（落后视频 80ms 就丢）也会造成断口：丢帧后衔接处理会淡入淡出，但如果频繁触发就是断音。看 `audio_out.drops`。
 4. 本次 `clean_on` 的有效音频只有 8.2 秒（之前同样测试有 13.5 秒），说明起播变慢了，也值得看一眼是不是一直在等。
 
 验收：`audio_ab.sh clean_on` 的 `silent_gaps` 接近 0，`stall_on` 只在卡顿处出现少量断口，`clicks` 保持 0；完整测试集全部通过。
@@ -83,7 +83,7 @@ tests/live/audio_ab.sh stall_on --stall 8:1.5 --
 建议设计：
 - 新模块 `src/live/live_metrics.{h,c}`，`LiveMetrics` 放进 `VideoState`。
 - 选项：`-metrics_file <路径>`、`-metrics_interval <秒>`（默认 5）。每个间隔写一行 JSON，退出时（`stream_close`）写一份汇总。
-- 指标：运行时长、显示帧数 / 当前帧率、码率（读线程累加 `pkt->size`）、丢帧（`frame_drops_early + frame_drops_late`）、冻结次数和**总时长**（在 `frame_integrity_ok()` 恢复处累加）、跳关键帧次数（`live.flushes`）、重连次数和断线总时长（`handle_disconnect()` 成功时累加）、看门狗触发（`wd_triggers`）、音频 `audio_underruns / audio_waits / audio_drops`、延迟 `lag` 的 p50/p95/p99（每显示一帧记一次，用 0~2000ms、5ms 一格的直方图，区间和全程各一份）。
+- 指标：运行时长、显示帧数 / 当前帧率、码率（读线程累加 `pkt->size`）、丢帧（`display.frame_drops_early + display.frame_drops_late`）、冻结次数和**总时长**（在 `frame_integrity_ok()` 恢复处累加）、跳关键帧次数（`live_latency.flushes`）、重连次数和断线总时长（`handle_disconnect()` 成功时累加）、看门狗触发（`watchdog.trigger_count`）、音频 `audio_out.underruns / audio_out.waits / audio_out.drops`、延迟 `lag` 的 p50/p95/p99（每显示一帧记一次，用 0~2000ms、5ms 一格的直方图，区间和全程各一份）。
 - 计数器由不同线程写、主线程读，统计用途可以不加锁（64 位对齐读写在 arm64 上不会撕裂）。
 - 在测试集里加校验：例如 `tcp_restart` 场景的汇总里重连次数 = 1，`blackout_300` 冻结次数 = 1。
 

@@ -3,6 +3,7 @@
 /**
  * @file
  * @brief 读线程（解复用）：打开输入、选流、循环 av_read_frame 把包分发到三个 PacketQueue，处理 seek / 暂停 / 循环播放
+ * @note 打开输入与选流在 demux/input_open.h，直播断线重连在 live/live_reconnect.h，看门狗在 live/live_watchdog.h
  */
 
 #include "player/video_state.h"

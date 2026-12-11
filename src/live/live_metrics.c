@@ -60,11 +60,11 @@ static void write_counters(FILE *f, VideoState *is)
                "\"reconnects\":%d,\"disconnected_ms\":%"PRId64",\"watchdog\":%d,"
                "\"target_ms\":%.0f,"
                "\"audio\":{\"underruns\":%d,\"waits\":%d,\"drops\":%d,\"lag_accept_ms\":%.0f}",
-            m->frames_shown, is->frame_drops_early + is->frame_drops_late,
-            is->vid_freezes, m->frozen_us / 1000, is->live.flushes,
-            m->reconnects, m->disconnected_us / 1000, is->wd_triggers,
-            live_latency_target(&is->live) * 1000,
-            is->audio_underruns, is->audio_waits, is->audio_drops, is->audio_lag_accept * 1000);
+            m->frames_shown, is->display.frame_drops_early + is->display.frame_drops_late,
+            is->freeze.freeze_count, m->frozen_us / 1000, is->live_latency.flushes,
+            m->reconnects, m->disconnected_us / 1000, is->watchdog.trigger_count,
+            live_latency_target(&is->live_latency) * 1000,
+            is->audio_out.underruns, is->audio_out.waits, is->audio_out.drops, is->audio_out.lag_accept * 1000);
 }
 
 void live_metrics_tick(VideoState *is)

@@ -58,8 +58,8 @@ int configure_video_filters(AVFilterGraph *graph, VideoState *is, const char *vf
     char buffersrc_args[256];
     int ret;
     AVFilterContext *filt_src = NULL, *filt_out = NULL, *last_filter = NULL;
-    AVCodecParameters *codecpar = is->video_st->codecpar;
-    AVRational fr = av_guess_frame_rate(is->ic, is->video_st, NULL);
+    AVCodecParameters *codecpar = is->video_track.st->codecpar;
+    AVRational fr = av_guess_frame_rate(is->input.ic, is->video_track.st, NULL);
     const AVDictionaryEntry *e = NULL;
     int nb_pix_fmts = 0;
     int i, j;
@@ -88,7 +88,7 @@ int configure_video_filters(AVFilterGraph *graph, VideoState *is, const char *vf
     snprintf(buffersrc_args, sizeof(buffersrc_args),
              "video_size=%dx%d:pix_fmt=%d:time_base=%d/%d:pixel_aspect=%d/%d",
              frame->width, frame->height, frame->format,
-             is->video_st->time_base.num, is->video_st->time_base.den,
+             is->video_track.st->time_base.num, is->video_track.st->time_base.den,
              codecpar->sample_aspect_ratio.num, FFMAX(codecpar->sample_aspect_ratio.den, 1));
     if (fr.num && fr.den)
         av_strlcatf(buffersrc_args, sizeof(buffersrc_args), ":frame_rate=%d/%d", fr.num, fr.den);
@@ -135,7 +135,7 @@ int configure_video_filters(AVFilterGraph *graph, VideoState *is, const char *vf
         if (sd)
             displaymatrix = (int32_t *)sd->data;
         if (!displaymatrix)
-            displaymatrix = (int32_t *)av_stream_get_side_data(is->video_st, AV_PKT_DATA_DISPLAYMATRIX, NULL);
+            displaymatrix = (int32_t *)av_stream_get_side_data(is->video_track.st, AV_PKT_DATA_DISPLAYMATRIX, NULL);
         theta = get_rotation(displaymatrix);
 
         if (fabs(theta - 90) < 1.0) {
@@ -155,8 +155,8 @@ int configure_video_filters(AVFilterGraph *graph, VideoState *is, const char *vf
     if ((ret = configure_filtergraph(graph, vfilters, filt_src, last_filter)) < 0)
         goto fail;
 
-    is->in_video_filter  = filt_src;
-    is->out_video_filter = filt_out;
+    is->filters.in_video_filter  = filt_src;
+    is->filters.out_video_filter = filt_out;
 
 fail:
     return ret;
@@ -173,10 +173,10 @@ int configure_audio_filters(VideoState *is, const char *afilters, int force_outp
     char asrc_args[256];
     int ret;
 
-    avfilter_graph_free(&is->agraph);
-    if (!(is->agraph = avfilter_graph_alloc()))
+    avfilter_graph_free(&is->filters.agraph);
+    if (!(is->filters.agraph = avfilter_graph_alloc()))
         return AVERROR(ENOMEM);
-    is->agraph->nb_threads = filter_nbthreads;
+    is->filters.agraph->nb_threads = filter_nbthreads;
 
     av_bprint_init(&bp, 0, AV_BPRINT_SIZE_AUTOMATIC);
 
@@ -184,25 +184,25 @@ int configure_audio_filters(VideoState *is, const char *afilters, int force_outp
         av_strlcatf(aresample_swr_opts, sizeof(aresample_swr_opts), "%s=%s:", e->key, e->value);
     if (strlen(aresample_swr_opts))
         aresample_swr_opts[strlen(aresample_swr_opts)-1] = '\0';
-    av_opt_set(is->agraph, "aresample_swr_opts", aresample_swr_opts, 0);
+    av_opt_set(is->filters.agraph, "aresample_swr_opts", aresample_swr_opts, 0);
 
-    av_channel_layout_describe_bprint(&is->audio_filter_src.ch_layout, &bp);
+    av_channel_layout_describe_bprint(&is->filters.audio_src.ch_layout, &bp);
 
     ret = snprintf(asrc_args, sizeof(asrc_args),
                    "sample_rate=%d:sample_fmt=%s:time_base=%d/%d:channel_layout=%s",
-                   is->audio_filter_src.freq, av_get_sample_fmt_name(is->audio_filter_src.fmt),
-                   1, is->audio_filter_src.freq, bp.str);
+                   is->filters.audio_src.freq, av_get_sample_fmt_name(is->filters.audio_src.fmt),
+                   1, is->filters.audio_src.freq, bp.str);
 
     ret = avfilter_graph_create_filter(&filt_asrc,
                                        avfilter_get_by_name("abuffer"), "ffplay_abuffer",
-                                       asrc_args, NULL, is->agraph);
+                                       asrc_args, NULL, is->filters.agraph);
     if (ret < 0)
         goto end;
 
 
     ret = avfilter_graph_create_filter(&filt_asink,
                                        avfilter_get_by_name("abuffersink"), "ffplay_abuffersink",
-                                       NULL, NULL, is->agraph);
+                                       NULL, NULL, is->filters.agraph);
     if (ret < 0)
         goto end;
 
@@ -213,8 +213,8 @@ int configure_audio_filters(VideoState *is, const char *afilters, int force_outp
 
     if (force_output_format) {
         av_bprint_clear(&bp);
-        av_channel_layout_describe_bprint(&is->audio_tgt.ch_layout, &bp);
-        sample_rates   [0] = is->audio_tgt.freq;
+        av_channel_layout_describe_bprint(&is->audio_out.tgt.ch_layout, &bp);
+        sample_rates   [0] = is->audio_out.tgt.freq;
         if ((ret = av_opt_set_int(filt_asink, "all_channel_counts", 0, AV_OPT_SEARCH_CHILDREN)) < 0)
             goto end;
         if ((ret = av_opt_set(filt_asink, "ch_layouts", bp.str, AV_OPT_SEARCH_CHILDREN)) < 0)
@@ -224,15 +224,15 @@ int configure_audio_filters(VideoState *is, const char *afilters, int force_outp
     }
 
 
-    if ((ret = configure_filtergraph(is->agraph, afilters, filt_asrc, filt_asink)) < 0)
+    if ((ret = configure_filtergraph(is->filters.agraph, afilters, filt_asrc, filt_asink)) < 0)
         goto end;
 
-    is->in_audio_filter  = filt_asrc;
-    is->out_audio_filter = filt_asink;
+    is->filters.in_audio_filter  = filt_asrc;
+    is->filters.out_audio_filter = filt_asink;
 
 end:
     if (ret < 0)
-        avfilter_graph_free(&is->agraph);
+        avfilter_graph_free(&is->filters.agraph);
     av_bprint_finalize(&bp, NULL);
 
     return ret;

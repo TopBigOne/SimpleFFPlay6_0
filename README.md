@@ -71,16 +71,24 @@ SimpleFFPlay6.0/
     ├── pipeline/                    # 数据管线
     │   ├── packet_queue.h/.c        # 压缩包队列（读线程 → 解码线程）
     │   ├── frame_queue.h/.c         # 解码帧环形队列（解码线程 → 显示/声卡）
-    │   └── decoder.h/.c             # 解码器封装 + 启停解码线程
+    │   ├── decoder.h/.c             # 解码器封装 + 启停解码线程
+    │   └── decoder_context.h/.c     # 为流选解码器、按命令行选项打开 AVCodecContext
     ├── sync/
     │   ├── clock.h/.c               # 播放时钟
     │   └── av_sync.h/.c             # 主时钟选择、视频等待时间、音频采样补偿
     ├── player/
-    │   ├── video_state.h            # VideoState / AudioParams 总状态
+    │   ├── video_state.h            # VideoState 总状态，按功能拆成输入、读线程、每路流、音频输出、显示等子结构体
     │   └── player_control.h/.c      # seek、暂停、静音、音量、逐帧、全屏、章节
     ├── demux/
-    │   ├── read_thread.h/.c         # 读线程：av_read_frame 分发包、处理 seek/循环
+    │   ├── read_thread.h/.c         # 读线程：读包循环，av_read_frame 分发包、处理 seek/暂停/循环
+    │   ├── input_open.h/.c          # 打开输入（首次连接）、选流、开流
     │   └── stream.h/.c              # stream_open/close、打开/关闭单个流、切换流
+    ├── live/                        # 低延迟直播
+    │   ├── live_latency.h/.c        # 延迟估计（借鉴 WebRTC）
+    │   ├── audio_smooth.h/.c        # 音频衔接：消除断音、跳变时的爆音（借鉴 WebRTC NetEq）
+    │   ├── live_metrics.h/.c        # 运行指标（-metrics_file）
+    │   ├── live_reconnect.h/.c      # 断线重连（同 ExoPlayer 退避策略）
+    │   └── live_watchdog.h/.c       # 看门狗：画面卡死时逐级恢复
     ├── audio/
     │   ├── audio_decoder_thread.h/.c # 音频解码线程
     │   └── audio_output.h/.c        # SDL 音频设备、回调、重采样、更新音频时钟
@@ -89,6 +97,7 @@ SimpleFFPlay6.0/
     │   ├── video_refresh.h/.c       # 显示调度：何时显示/丢弃哪一帧
     │   ├── video_render.h/.c        # 纹理上传、视频/字幕绘制、窗口
     │   ├── audio_visualizer.h/.c    # 波形 / 频谱显示
+    │   ├── videotoolbox_hwaccel.h/.c # VideoToolbox 硬解（macOS），硬解不可用时退回软解
     │   └── sdl_texture_format.h     # AVPixelFormat ↔ SDL 纹理格式对照表
     ├── subtitle/subtitle_thread.h/.c # 字幕解码线程
     ├── filter/av_filters.h/.c       # 音视频滤镜图（CONFIG_AVFILTER）

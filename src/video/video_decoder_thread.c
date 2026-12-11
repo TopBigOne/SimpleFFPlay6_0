@@ -19,9 +19,9 @@ static int queue_picture(VideoState *is, AVFrame *src_frame, double pts, double 
 
     // 低延迟模式：在可能阻塞的 peek_writable 之前记录"解码完成时刻"，更新抖动估计和目标延迟
     if (low_latency)
-        live_latency_on_frame(&is->live, pts, av_gettime_relative() / 1000000.0);
+        live_latency_on_frame(&is->live_latency, pts, av_gettime_relative() / 1000000.0);
 
-    if (!(vp = frame_queue_peek_writable(&is->pictq)))
+    if (!(vp = frame_queue_peek_writable(&is->video_track.frameq)))
         return -1;
 
     vp->sar = src_frame->sample_aspect_ratio;
@@ -39,7 +39,7 @@ static int queue_picture(VideoState *is, AVFrame *src_frame, double pts, double 
     set_default_window_size(vp->width, vp->height, vp->sar);
 
     av_frame_move_ref(vp->frame, src_frame);
-    frame_queue_push(&is->pictq);
+    frame_queue_push(&is->video_track.frameq);
     return 0;
 }
 
@@ -66,46 +66,46 @@ static int frame_integrity_ok(VideoState *is, AVFrame *frame)
     int bad = frame->decode_error_flags || (frame->flags & AV_FRAME_FLAG_CORRUPT);
 
     // serial 变化（seek / 跳关键帧 / 重连）：解码器已 flush，正常情况，静默等关键帧；正在进行的损坏冻结继续算同一次
-    if (is->viddec.pkt_serial != is->vid_wait_serial) {
-        is->vid_wait_serial = is->viddec.pkt_serial;
-        if (!is->vid_wait_key) {
-            is->vid_wait_key   = 1;
-            is->vid_wait_since = now;
+    if (is->video_track.decoder.pkt_serial != is->freeze.last_pkt_serial) {
+        is->freeze.last_pkt_serial = is->video_track.decoder.pkt_serial;
+        if (!is->freeze.waiting_keyframe) {
+            is->freeze.waiting_keyframe   = 1;
+            is->freeze.wait_start_us = now;
         }
     }
 
     if (bad) {
         // 只有正常出画面时出现损坏才算一次"冻结"；起播 / 跳转后本来就在等首个关键帧，那时的坏帧静默丢弃
-        if (!is->vid_wait_key && !is->vid_wait_bad) {
-            is->vid_wait_bad   = 1;
-            is->vid_wait_since = now;
-            is->vid_freezes++;
+        if (!is->freeze.waiting_keyframe && !is->freeze.after_corruption) {
+            is->freeze.after_corruption   = 1;
+            is->freeze.wait_start_us = now;
+            is->freeze.freeze_count++;
             av_log(NULL, AV_LOG_WARNING, "live: corrupted video frame (pts %"PRId64", errors 0x%x), holding last good frame until next keyframe\n",
                    frame->pts, frame->decode_error_flags);
         }
-        is->vid_wait_key = 1;
-        is->vid_wait_dropped++;
+        is->freeze.waiting_keyframe = 1;
+        is->freeze.dropped_frames++;
         return 0;
     }
 
-    if (!is->vid_wait_key)
+    if (!is->freeze.waiting_keyframe)
         return 1;
 
-    if (frame->key_frame || now - is->vid_wait_since > CORRUPT_FREEZE_MAX_US) {
+    if (frame->key_frame || now - is->freeze.wait_start_us > CORRUPT_FREEZE_MAX_US) {
         if (!frame->key_frame)
             av_log(NULL, AV_LOG_WARNING, "live: no keyframe within %ds, resuming display anyway\n",
                    CORRUPT_FREEZE_MAX_US / 1000000);
-        if (is->vid_wait_bad)
-            is->metrics.frozen_us += now - is->vid_wait_since;
-        if (is->vid_wait_bad)
+        if (is->freeze.after_corruption)
+            is->metrics.frozen_us += now - is->freeze.wait_start_us;
+        if (is->freeze.after_corruption)
             av_log(NULL, AV_LOG_WARNING, "live: recovered after %.0fms frozen, dropped %d frames\n",
-                   (now - is->vid_wait_since) / 1000.0, is->vid_wait_dropped);
-        is->vid_wait_key     = 0;
-        is->vid_wait_bad     = 0;
-        is->vid_wait_dropped = 0;
+                   (now - is->freeze.wait_start_us) / 1000.0, is->freeze.dropped_frames);
+        is->freeze.waiting_keyframe     = 0;
+        is->freeze.after_corruption     = 0;
+        is->freeze.dropped_frames = 0;
         return 1;
     }
-    is->vid_wait_dropped++;
+    is->freeze.dropped_frames++;
     return 0;
 }
 
@@ -113,7 +113,7 @@ static int get_video_frame(VideoState *is, AVFrame *frame)
 {
     int got_picture;
 
-    if ((got_picture = decoder_decode_frame(&is->viddec, frame, NULL)) < 0)
+    if ((got_picture = decoder_decode_frame(&is->video_track.decoder, frame, NULL)) < 0)
         return -1;
 
     if (got_picture && freeze_enabled() && !frame_integrity_ok(is, frame)) {
@@ -125,18 +125,18 @@ static int get_video_frame(VideoState *is, AVFrame *frame)
         double dpts = NAN;
 
         if (frame->pts != AV_NOPTS_VALUE)
-            dpts = av_q2d(is->video_st->time_base) * frame->pts;
+            dpts = av_q2d(is->video_track.st->time_base) * frame->pts;
 
-        frame->sample_aspect_ratio = av_guess_sample_aspect_ratio(is->ic, is->video_st, frame);
+        frame->sample_aspect_ratio = av_guess_sample_aspect_ratio(is->input.ic, is->video_track.st, frame);
 
         if (framedrop>0 || (framedrop && get_master_sync_type(is) != AV_SYNC_VIDEO_MASTER)) {
             if (frame->pts != AV_NOPTS_VALUE) {
                 double diff = dpts - get_master_clock(is);
                 if (!isnan(diff) && fabs(diff) < AV_NOSYNC_THRESHOLD &&
-                    diff - is->frame_last_filter_delay < 0 &&
-                    is->viddec.pkt_serial == is->vidclk.serial &&
-                    is->videoq.nb_packets) {
-                    is->frame_drops_early++;
+                    diff - is->display.frame_last_filter_delay < 0 &&
+                    is->video_track.decoder.pkt_serial == is->sync.vidclk.serial &&
+                    is->video_track.packetq.nb_packets) {
+                    is->display.frame_drops_early++;
                     av_frame_unref(frame);
                     got_picture = 0;
                 }
@@ -167,7 +167,7 @@ static void test_maybe_stall_decoder(VideoState *is)
         return;
     stalled = 1;
     av_log(NULL, AV_LOG_WARNING, "test: simulating a stuck video decoder\n");
-    while (!is->videoq.abort_request)
+    while (!is->video_track.packetq.abort_request)
         av_usleep(10000);
 }
 
@@ -178,8 +178,8 @@ int video_thread(void *arg)
     double pts;
     double duration;
     int ret;
-    AVRational tb = is->video_st->time_base;
-    AVRational frame_rate = av_guess_frame_rate(is->ic, is->video_st, NULL);
+    AVRational tb = is->video_track.st->time_base;
+    AVRational frame_rate = av_guess_frame_rate(is->input.ic, is->video_track.st, NULL);
 
 #if CONFIG_AVFILTER
     AVFilterGraph *graph = NULL;
@@ -206,14 +206,14 @@ int video_thread(void *arg)
         if (   last_w != frame->width
             || last_h != frame->height
             || last_format != frame->format
-            || last_serial != is->viddec.pkt_serial
-            || last_vfilter_idx != is->vfilter_idx) {
+            || last_serial != is->video_track.decoder.pkt_serial
+            || last_vfilter_idx != is->filters.vfilter_idx) {
             av_log(NULL, AV_LOG_DEBUG,
                    "Video frame changed from size:%dx%d format:%s serial:%d to size:%dx%d format:%s serial:%d\n",
                    last_w, last_h,
                    (const char *)av_x_if_null(av_get_pix_fmt_name(last_format), "none"), last_serial,
                    frame->width, frame->height,
-                   (const char *)av_x_if_null(av_get_pix_fmt_name(frame->format), "none"), is->viddec.pkt_serial);
+                   (const char *)av_x_if_null(av_get_pix_fmt_name(frame->format), "none"), is->video_track.decoder.pkt_serial);
             avfilter_graph_free(&graph);
             graph = avfilter_graph_alloc();
             if (!graph) {
@@ -221,20 +221,20 @@ int video_thread(void *arg)
                 goto the_end;
             }
             graph->nb_threads = filter_nbthreads;
-            if ((ret = configure_video_filters(graph, is, vfilters_list ? vfilters_list[is->vfilter_idx] : NULL, frame)) < 0) {
+            if ((ret = configure_video_filters(graph, is, vfilters_list ? vfilters_list[is->filters.vfilter_idx] : NULL, frame)) < 0) {
                 SDL_Event event;
                 event.type = FF_QUIT_EVENT;
                 event.user.data1 = is;
                 SDL_PushEvent(&event);
                 goto the_end;
             }
-            filt_in  = is->in_video_filter;
-            filt_out = is->out_video_filter;
+            filt_in  = is->filters.in_video_filter;
+            filt_out = is->filters.out_video_filter;
             last_w = frame->width;
             last_h = frame->height;
             last_format = frame->format;
-            last_serial = is->viddec.pkt_serial;
-            last_vfilter_idx = is->vfilter_idx;
+            last_serial = is->video_track.decoder.pkt_serial;
+            last_vfilter_idx = is->filters.vfilter_idx;
             frame_rate = av_buffersink_get_frame_rate(filt_out);
         }
 
@@ -243,27 +243,27 @@ int video_thread(void *arg)
             goto the_end;
 
         while (ret >= 0) {
-            is->frame_last_returned_time = av_gettime_relative() / 1000000.0;
+            is->display.frame_last_returned_time = av_gettime_relative() / 1000000.0;
 
             ret = av_buffersink_get_frame_flags(filt_out, frame, 0);
             if (ret < 0) {
                 if (ret == AVERROR_EOF)
-                    is->viddec.finished = is->viddec.pkt_serial;
+                    is->video_track.decoder.finished = is->video_track.decoder.pkt_serial;
                 ret = 0;
                 break;
             }
 
-            is->frame_last_filter_delay = av_gettime_relative() / 1000000.0 - is->frame_last_returned_time;
-            if (fabs(is->frame_last_filter_delay) > AV_NOSYNC_THRESHOLD / 10.0)
-                is->frame_last_filter_delay = 0;
+            is->display.frame_last_filter_delay = av_gettime_relative() / 1000000.0 - is->display.frame_last_returned_time;
+            if (fabs(is->display.frame_last_filter_delay) > AV_NOSYNC_THRESHOLD / 10.0)
+                is->display.frame_last_filter_delay = 0;
             tb = av_buffersink_get_time_base(filt_out);
 #endif
             duration = (frame_rate.num && frame_rate.den ? av_q2d((AVRational){frame_rate.den, frame_rate.num}) : 0);
             pts = (frame->pts == AV_NOPTS_VALUE) ? NAN : frame->pts * av_q2d(tb);
-            ret = queue_picture(is, frame, pts, duration, frame->pkt_pos, is->viddec.pkt_serial);
+            ret = queue_picture(is, frame, pts, duration, frame->pkt_pos, is->video_track.decoder.pkt_serial);
             av_frame_unref(frame);
 #if CONFIG_AVFILTER
-            if (is->videoq.serial != is->viddec.pkt_serial)
+            if (is->video_track.packetq.serial != is->video_track.decoder.pkt_serial)
                 break;
         }
 #endif

@@ -14,9 +14,9 @@
 extern int64_t audio_callback_time;
 
 /**
- * @brief 从 sampq 取一帧，必要时重采样到 audio_tgt 格式，结果放在 is->audio_buf
+ * @brief 从 sampq 取一帧，必要时重采样到 audio_tgt 格式，结果放在 is->audio_out.buf
  * @return 输出数据的字节数；暂停或出错时返回 -1
- * @note 同时更新 is->audio_clock 为这帧播完时的 pts
+ * @note 同时更新 is->audio_out.clock 为这帧播完时的 pts
  */
 int audio_decode_frame(VideoState *is);
 

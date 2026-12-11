@@ -44,12 +44,12 @@ ffplay 的设计目标是**能正确地播放**各种文件和流，而不是做
 
 | 常量 | 值 | 用在哪 | 对直播的意义 |
 |---|---|---|---|
-| `MAX_QUEUE_SIZE` | 15 MB | [read_thread.c:285-286](../src/demux/read_thread.c#L285-L286) | 三个包队列字节数之和的上限，超过就停读 10ms 再看。主要防内存爆，直播码率下一般碰不到 |
-| `MIN_FRAMES` | 25 | [read_thread.c:18-23](../src/demux/read_thread.c#L18-L23) `stream_has_enough_packets()` | 每个流都满足"包数 > 25 **且** 总时长 > 1s"才算够，读线程才停。**这就是直播约 1 秒固定延迟的来源** |
+| `MAX_QUEUE_SIZE` | 15 MB | [read_thread.c](../src/demux/read_thread.c) `packet_queues_are_full()` | 三个包队列字节数之和的上限，超过就停读 10ms 再看。主要防内存爆，直播码率下一般碰不到 |
+| `MIN_FRAMES` | 25 | [read_thread.c](../src/demux/read_thread.c) `stream_has_enough_packets()` | 每个流都满足"包数 > 25 **且** 总时长 > 1s"才算够，读线程才停。**这就是直播约 1 秒固定延迟的来源** |
 | `EXTERNAL_CLOCK_MIN_FRAMES` | 2 | [av_sync.c:44-46](../src/sync/av_sync.c#L44-L46) | 外部时钟模式下，任一队列 ≤2 包 → 外部时钟减速（快饿死了，放慢消耗） |
 | `EXTERNAL_CLOCK_MAX_FRAMES` | 10 | [av_sync.c:47-49](../src/sync/av_sync.c#L47-L49) | 外部时钟模式下，所有队列都 >10 包 → 外部时钟加速（堆积了，加快消耗 = **追帧**） |
 
-停读逻辑（[read_thread.c:284-293](../src/demux/read_thread.c#L284-L293)）：
+停读逻辑（[read_thread.c](../src/demux/read_thread.c) `packet_queues_are_full()`）：
 
 ```c
 if (infinite_buffer < 1 &&
@@ -60,7 +60,7 @@ if (infinite_buffer < 1 &&
 }
 ```
 
-`-infbuf`（`infinite_buffer = 1`）会让这段判断失效，读线程有多少读多少。对 RTP/RTSP/UDP 源它会**自动打开**（[read_thread.c:221-222](../src/demux/read_thread.c#L221-L222)），因为这类基于 UDP 的流如果不及时读，内核 socket 缓冲满了会直接丢包。
+`-infbuf`（`infinite_buffer = 1`）会让这段判断失效，读线程有多少读多少。对 RTP/RTSP/UDP 源它会**自动打开**（[input_open.c](../src/demux/input_open.c) `configure_infinite_buffer()`），因为这类基于 UDP 的流如果不及时读，内核 socket 缓冲满了会直接丢包。
 
 ### 2.2 音频输出：声卡那一段的缓冲
 
@@ -112,7 +112,7 @@ diff ≥ 阈值              → 视频超前：delay = 2 × delay              
 `check_external_clock_speed()`（[av_sync.c:43-56](../src/sync/av_sync.c#L43-L56)）在每次 `video_refresh` 时调用（最多每 10ms 一次），**但只在两个条件同时满足时才调用**（[video_refresh.c:39](../src/video/video_refresh.c#L39)）：
 
 1. 主时钟是外部时钟（`-sync ext`）；
-2. `is->realtime` 为真——`is_realtime()`（[read_thread.c:25-39](../src/demux/read_thread.c#L25-L39)）**只认 rtp、rtsp、sdp 格式和 rtp:/udp: 地址**。
+2. `is->input.realtime` 为真——`is_realtime()`（[input_open.c](../src/demux/input_open.c)）**只认 rtp、rtsp、sdp 格式和 rtp:/udp: 地址**。
 
 调速规则：
 
@@ -146,8 +146,8 @@ diff ≥ 阈值              → 视频超前：delay = 2 × delay              
 
 起播延迟基本不受这些常量控制，主要来自：
 
-1. `avformat_open_input` 探测格式（[read_thread.c:83](../src/demux/read_thread.c#L83)），受 `-probesize` 影响。
-2. `avformat_find_stream_info` 读一段数据分析每个流的参数（[read_thread.c:104-108](../src/demux/read_thread.c#L104-L108)），受 `-analyzeduration`、`-probesize` 影响，直播流常常花 1~5 秒。
+1. `avformat_open_input` 探测格式（[input_open.c](../src/demux/input_open.c) `open_input_first_time()`），受 `-probesize` 影响。
+2. `avformat_find_stream_info` 读一段数据分析每个流的参数（[input_open.c](../src/demux/input_open.c) `probe_stream_info()`），受 `-analyzeduration`、`-probesize` 影响，直播流常常花 1~5 秒。
 3. 包队列攒到 `MIN_FRAMES` 和 1 秒之前，读线程会一直读（这段时间其实已经在播了）。
 4. 视频要等到第一个关键帧才能解出画面，取决于推流端的 GOP 长度。
 
@@ -185,9 +185,9 @@ diff ≥ 阈值              → 视频超前：delay = 2 × delay              
 
 ### 3.5 断流与重连
 
-**ffplay 自身没有重连逻辑。**[read_thread.c:306-329](../src/demux/read_thread.c#L306-L329) 读包失败时：
+**ffplay 自身没有重连逻辑。**[read_thread.c](../src/demux/read_thread.c) `handle_eof_or_read_error()` 读包失败时：
 
-- 返回 EOF：给每个队列塞一个空包，标记 `is->eof`，然后每 10ms 重试读一次（对文件来说就是"播完了"）。
+- 返回 EOF：给每个队列塞一个空包，标记 `is->input.eof`，然后每 10ms 重试读一次（对文件来说就是"播完了"）。
 - `ic->pb->error` 非零（网络错误）：
   - 带 `-autoexit`：读线程走到 `fail`，投递 `FF_QUIT_EVENT`，程序退出。
   - 不带 `-autoexit`：读线程 `break` 退出循环，且返回值为 0，**不会投递退出事件**——窗口还在，画面冻结在最后一帧，不会恢复。
@@ -201,7 +201,7 @@ diff ≥ 阈值              → 视频超前：delay = 2 × delay              
 
 推流端重启、服务器切源后，pts 可能突然跳一大截或归零。ffplay 有三道保护：
 
-1. **`max_frame_duration`**（[read_thread.c:130](../src/demux/read_thread.c#L130)）：格式带 `AVFMT_TS_DISCONT` 标志（如 MPEG-TS、HLS）时为 10s，否则 3600s。两帧间隔超过它就认为是时间戳跳变：`vp_duration()` 不用这个间隔（[video_refresh.c:13-22](../src/video/video_refresh.c#L13-L22)），`compute_target_delay()` 不做同步纠正（[av_sync.c:71](../src/sync/av_sync.c#L71)）。
+1. **`max_frame_duration`**（[input_open.c](../src/demux/input_open.c) `init_playback_params_from_input()`）：格式带 `AVFMT_TS_DISCONT` 标志（如 MPEG-TS、HLS）时为 10s，否则 3600s。两帧间隔超过它就认为是时间戳跳变：`vp_duration()` 不用这个间隔（[video_refresh.c:13-22](../src/video/video_refresh.c#L13-L22)），`compute_target_delay()` 不做同步纠正（[av_sync.c:71](../src/sync/av_sync.c#L71)）。
 2. **`AV_NOSYNC_THRESHOLD`（10s）**：时钟差超过 10s 不做渐进纠正，`sync_clock_to_slave()` 直接把外部时钟拨到音频/视频时钟上（[clock.c:47-52](../src/sync/clock.c#L47-L52)）。
 3. **`serial` 机制**：每次 seek 或 flush 队列时 serial +1，所有带旧 serial 的包、帧、时钟都会被丢弃或视为无效（`get_clock` 返回 NAN）。这是 ffplay 里"整条管线一起切换到新数据"的标准手段，**自己实现重连时也应该复用它**。
 

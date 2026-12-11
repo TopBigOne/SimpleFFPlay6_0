@@ -45,7 +45,7 @@
 
 ### 3.1 base：网络的固定延迟（读线程）
 
-`live_latency_on_packet()`（[live_latency.c:50](../src/live/live_latency.c#L50)），由 [read_thread.c:47](../src/demux/read_thread.c#L47) 的 `live_on_packet()` 对**参考流**（有视频用视频，否则用音频）的每个包调用：
+`live_latency_on_packet()`（[live_latency.c:50](../src/live/live_latency.c#L50)），由 [read_thread.c](../src/demux/read_thread.c) 的 `live_on_packet()` 对**参考流**（有视频用视频，否则用音频）的每个包调用：
 
 ```
 o    = 到达时刻 − pts                  // 这个包"从时间戳到到达"花了多久（含摄像头时钟偏差）
@@ -90,7 +90,7 @@ render_time = vp.pts + base + target
 if 现在 < render_time:
     等到 render_time 再来
 elif 队列里还有下一帧 next，且同一 serial，且 现在 ≥ next.render_time:
-    丢掉 vp（frame_drops_late++），继续看 next          // 当前帧已过时，看更新的
+    丢掉 vp（display.frame_drops_late++），继续看 next          // 当前帧已过时，看更新的
 else:
     显示 vp
 ```
@@ -104,7 +104,7 @@ else:
 
 截止时刻丢帧只能丢**已经解码出来**的帧。如果积压在解码之前（解码跟不上、卡顿后涌入大量数据），帧要一个个解出来才能丢，追得慢。
 
-[read_thread.c:47](../src/demux/read_thread.c#L47) `live_on_packet()`：每个**视频关键帧**到达时检查
+[read_thread.c](../src/demux/read_thread.c) `live_on_packet()`：每个**视频关键帧**到达时检查
 
 ```
 积压 = 关键帧 pts − 当前显示画面的 pts
@@ -136,11 +136,11 @@ if 积压 > 2 × latency_max（默认 600ms）:
 
 | 改动                                   | 作用                                                                | 位置                                                              |
 |----------------------------------------|---------------------------------------------------------------------|-------------------------------------------------------------------|
-| 读线程不停读（`infinite_buffer = 1`）  | 数据不积在 socket 里，延迟统一由显示端控制                          | [read_thread.c:469](../src/demux/read_thread.c#L469)              |
-| `fflags nobuffer`                      | 探测阶段少缓存                                                      | [read_thread.c](../src/demux/read_thread.c)                       |
-| `analyzeduration` 默认 1 秒（原 5 秒） | 起播和重连快约 4 秒                                                 | [read_thread.c:320](../src/demux/read_thread.c#L320)              |
+| 读线程不停读（`infinite_buffer = 1`）  | 数据不积在 socket 里，延迟统一由显示端控制                          | [input_open.c](../src/demux/input_open.c) `configure_infinite_buffer()`|
+| `fflags nobuffer`                      | 探测阶段少缓存                                                      | [input_open.c](../src/demux/input_open.c) `add_default_format_opts()`|
+| `analyzeduration` 默认 1 秒（原 5 秒） | 起播和重连快约 4 秒                                                 | [input_open.c](../src/demux/input_open.c) `add_default_format_opts()`|
 | `AV_CODEC_FLAG_LOW_DELAY`              | 解码器不为 B 帧攒帧，**摄像头必须关闭 B 帧**                        | [stream.c:220](../src/demux/stream.c#L220)                        |
-| 断线自动重连                           | 重连后 `live_latency_reset()` 重建 base，新连接的时间戳可能从头开始 | [read_thread.c](../src/demux/read_thread.c) `handle_disconnect()` |
+| 断线自动重连                           | 重连后 `live_latency_reset()` 重建 base，新连接的时间戳可能从头开始 | [live_reconnect.c](../src/live/live_reconnect.c) `handle_disconnect()` |
 
 用户自己给了 `-fflags`、`-analyzeduration` 时以用户的为准。
 

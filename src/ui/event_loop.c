@@ -50,7 +50,7 @@ static void refresh_loop_wait_event(VideoState *is, SDL_Event *event) {
         if (remaining_time > 0.0)
             av_usleep((int64_t)(remaining_time * 1000000.0));
         remaining_time = REFRESH_RATE;
-        if (is->show_mode != SHOW_MODE_NONE && (!is->paused || is->force_refresh))
+        if (is->display.show_mode != SHOW_MODE_NONE && (!is->control.paused || is->display.force_refresh))
             video_refresh(is, &remaining_time);
         SDL_PumpEvents();
     }
@@ -72,12 +72,12 @@ void event_loop(VideoState *cur_stream)
                 break;
             }
             // If we don't yet have a window, skip all key events, because read_thread might still be initializing...
-            if (!cur_stream->width)
+            if (!cur_stream->display.width)
                 continue;
             switch (event.key.keysym.sym) {
             case SDLK_f:
                 toggle_full_screen(cur_stream);
-                cur_stream->force_refresh = 1;
+                cur_stream->display.force_refresh = 1;
                 break;
             case SDLK_p:
             case SDLK_SPACE:
@@ -113,11 +113,11 @@ void event_loop(VideoState *cur_stream)
                 break;
             case SDLK_w:
 #if CONFIG_AVFILTER
-                if (cur_stream->show_mode == SHOW_MODE_VIDEO && cur_stream->vfilter_idx < nb_vfilters - 1) {
-                    if (++cur_stream->vfilter_idx >= nb_vfilters)
-                        cur_stream->vfilter_idx = 0;
+                if (cur_stream->display.show_mode == SHOW_MODE_VIDEO && cur_stream->filters.vfilter_idx < nb_vfilters - 1) {
+                    if (++cur_stream->filters.vfilter_idx >= nb_vfilters)
+                        cur_stream->filters.vfilter_idx = 0;
                 } else {
-                    cur_stream->vfilter_idx = 0;
+                    cur_stream->filters.vfilter_idx = 0;
                     toggle_audio_display(cur_stream);
                 }
 #else
@@ -125,14 +125,14 @@ void event_loop(VideoState *cur_stream)
 #endif
                 break;
             case SDLK_PAGEUP:
-                if (cur_stream->ic->nb_chapters <= 1) {
+                if (cur_stream->input.ic->nb_chapters <= 1) {
                     incr = 600.0;
                     goto do_seek;
                 }
                 seek_chapter(cur_stream, 1);
                 break;
             case SDLK_PAGEDOWN:
-                if (cur_stream->ic->nb_chapters <= 1) {
+                if (cur_stream->input.ic->nb_chapters <= 1) {
                     incr = -600.0;
                     goto do_seek;
                 }
@@ -152,14 +152,14 @@ void event_loop(VideoState *cur_stream)
             do_seek:
                     if (seek_by_bytes) {
                         pos = -1;
-                        if (pos < 0 && cur_stream->video_stream >= 0)
-                            pos = frame_queue_last_pos(&cur_stream->pictq);
-                        if (pos < 0 && cur_stream->audio_stream >= 0)
-                            pos = frame_queue_last_pos(&cur_stream->sampq);
+                        if (pos < 0 && cur_stream->video_track.stream_index >= 0)
+                            pos = frame_queue_last_pos(&cur_stream->video_track.frameq);
+                        if (pos < 0 && cur_stream->audio_track.stream_index >= 0)
+                            pos = frame_queue_last_pos(&cur_stream->audio_track.frameq);
                         if (pos < 0)
-                            pos = avio_tell(cur_stream->ic->pb);
-                        if (cur_stream->ic->bit_rate)
-                            incr *= cur_stream->ic->bit_rate / 8.0;
+                            pos = avio_tell(cur_stream->input.ic->pb);
+                        if (cur_stream->input.ic->bit_rate)
+                            incr *= cur_stream->input.ic->bit_rate / 8.0;
                         else
                             incr *= 180000.0;
                         pos += incr;
@@ -167,10 +167,10 @@ void event_loop(VideoState *cur_stream)
                     } else {
                         pos = get_master_clock(cur_stream);
                         if (isnan(pos))
-                            pos = (double)cur_stream->seek_pos / AV_TIME_BASE;
+                            pos = (double)cur_stream->control.seek_pos / AV_TIME_BASE;
                         pos += incr;
-                        if (cur_stream->ic->start_time != AV_NOPTS_VALUE && pos < cur_stream->ic->start_time / (double)AV_TIME_BASE)
-                            pos = cur_stream->ic->start_time / (double)AV_TIME_BASE;
+                        if (cur_stream->input.ic->start_time != AV_NOPTS_VALUE && pos < cur_stream->input.ic->start_time / (double)AV_TIME_BASE)
+                            pos = cur_stream->input.ic->start_time / (double)AV_TIME_BASE;
                         stream_seek(cur_stream, (int64_t)(pos * AV_TIME_BASE), (int64_t)(incr * AV_TIME_BASE), 0);
                     }
                 break;
@@ -187,7 +187,7 @@ void event_loop(VideoState *cur_stream)
                 static int64_t last_mouse_left_click = 0;
                 if (av_gettime_relative() - last_mouse_left_click <= 500000) {
                     toggle_full_screen(cur_stream);
-                    cur_stream->force_refresh = 1;
+                    cur_stream->display.force_refresh = 1;
                     last_mouse_left_click = 0;
                 } else {
                     last_mouse_left_click = av_gettime_relative();
@@ -208,18 +208,18 @@ void event_loop(VideoState *cur_stream)
                     break;
                 x = event.motion.x;
             }
-                if (seek_by_bytes || cur_stream->ic->duration <= 0) {
-                    uint64_t size =  avio_size(cur_stream->ic->pb);
-                    stream_seek(cur_stream, size*x/cur_stream->width, 0, 1);
+                if (seek_by_bytes || cur_stream->input.ic->duration <= 0) {
+                    uint64_t size =  avio_size(cur_stream->input.ic->pb);
+                    stream_seek(cur_stream, size*x/cur_stream->display.width, 0, 1);
                 } else {
                     int64_t ts;
                     int ns, hh, mm, ss;
                     int tns, thh, tmm, tss;
-                    tns  = cur_stream->ic->duration / 1000000LL;
+                    tns  = cur_stream->input.ic->duration / 1000000LL;
                     thh  = tns / 3600;
                     tmm  = (tns % 3600) / 60;
                     tss  = (tns % 60);
-                    frac = x / cur_stream->width;
+                    frac = x / cur_stream->display.width;
                     ns   = frac * tns;
                     hh   = ns / 3600;
                     mm   = (ns % 3600) / 60;
@@ -227,23 +227,23 @@ void event_loop(VideoState *cur_stream)
                     av_log(NULL, AV_LOG_INFO,
                            "Seek to %2.0f%% (%2d:%02d:%02d) of total duration (%2d:%02d:%02d)       \n", frac*100,
                             hh, mm, ss, thh, tmm, tss);
-                    ts = frac * cur_stream->ic->duration;
-                    if (cur_stream->ic->start_time != AV_NOPTS_VALUE)
-                        ts += cur_stream->ic->start_time;
+                    ts = frac * cur_stream->input.ic->duration;
+                    if (cur_stream->input.ic->start_time != AV_NOPTS_VALUE)
+                        ts += cur_stream->input.ic->start_time;
                     stream_seek(cur_stream, ts, 0, 0);
                 }
             break;
         case SDL_WINDOWEVENT:
             switch (event.window.event) {
                 case SDL_WINDOWEVENT_SIZE_CHANGED:
-                    screen_width  = cur_stream->width  = event.window.data1;
-                    screen_height = cur_stream->height = event.window.data2;
-                    if (cur_stream->vis_texture) {
-                        SDL_DestroyTexture(cur_stream->vis_texture);
-                        cur_stream->vis_texture = NULL;
+                    screen_width  = cur_stream->display.width  = event.window.data1;
+                    screen_height = cur_stream->display.height = event.window.data2;
+                    if (cur_stream->vis.texture) {
+                        SDL_DestroyTexture(cur_stream->vis.texture);
+                        cur_stream->vis.texture = NULL;
                     }
                 case SDL_WINDOWEVENT_EXPOSED:
-                    cur_stream->force_refresh = 1;
+                    cur_stream->display.force_refresh = 1;
             }
             break;
         case SDL_QUIT:

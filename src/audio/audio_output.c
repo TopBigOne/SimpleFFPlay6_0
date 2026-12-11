@@ -33,10 +33,10 @@ static int audio_frame_too_late(VideoState *is, Frame *af)
 
     if (behind < LIVE_AUDIO_DROP_THRESHOLD) {
         // 音频基本跟上了视频：慢慢收回之前接受的滞后（每帧 1ms），源改善后音画重新对齐
-        is->audio_lag_accept = FFMAX(0, is->audio_lag_accept - 0.001);
+        is->audio_out.lag_accept = FFMAX(0, is->audio_out.lag_accept - 0.001);
         return 0;
     }
-    if (behind < LIVE_AUDIO_DROP_THRESHOLD + is->audio_lag_accept)
+    if (behind < LIVE_AUDIO_DROP_THRESHOLD + is->audio_out.lag_accept)
         return 0;
     if (behind < LIVE_AUDIO_MAX_LAG) {
         /*
@@ -44,9 +44,9 @@ static int audio_frame_too_late(VideoState *is, Frame *af)
          * 每批都丢掉晚到的部分会让声音一段一段的。改为接受这个滞后、连续播放，
          * 同步目标随之放宽（见 synchronize_audio）。安防场景画面实时优先，宁可音画有偏差也不要断音。
          */
-        is->audio_lag_accept = behind - LIVE_AUDIO_DROP_THRESHOLD + 0.02;
-        if (!is->audio_lag_warned) {
-            is->audio_lag_warned = 1;
+        is->audio_out.lag_accept = behind - LIVE_AUDIO_DROP_THRESHOLD + 0.02;
+        if (!is->audio_out.lag_warned) {
+            is->audio_out.lag_warned = 1;
             av_log(NULL, AV_LOG_WARNING, "live: audio arrives ~%.0fms later than video (bundled audio packets?); "
                    "playing audio that much behind the picture instead of dropping it\n", behind * 1000);
         }
@@ -68,13 +68,13 @@ static int audio_frame_too_early(VideoState *is, Frame *af)
     // 只在"开始出声"时对齐截止时间（起播、从断音恢复、跳转后）；正在连续播放时绝不插静音，
     // 否则目标延迟 / 基准的小幅波动会让音频被反复判成"早了"，变成一段一段的（实测每秒约 10 次断音）。
     // 连续播放中的音画偏差交给 synchronize_audio 的 ±10% 采样补偿慢慢修正（同 NetEq：靠变速而不是插静音）。
-    if (!low_latency || !is->video_st || isnan(af->pts) || is->audio_running)
+    if (!low_latency || !is->video_track.st || isnan(af->pts) || is->audio_out.running)
         return 0;
-    rt = live_latency_render_time(&is->live, af->pts);
+    rt = live_latency_render_time(&is->live_latency, af->pts);
     if (isnan(rt))
         return 0;
     now      = audio_callback_time / 1000000.0;
-    hw_delay = 2.0 * is->audio_hw_buf_size / is->audio_tgt.bytes_per_sec;
+    hw_delay = 2.0 * is->audio_out.hw_buf_size / is->audio_out.tgt.bytes_per_sec;
     return rt > now + hw_delay;
 }
 
@@ -82,7 +82,7 @@ static int audio_frame_too_early(VideoState *is, Frame *af)
  * Decode one audio frame and return its uncompressed size.
  *
  * The processed audio frame is decoded, converted if required, and
- * stored in is->audio_buf, with size in bytes given by the return
+ * stored in is->audio_out.buf, with size in bytes given by the return
  * value.
  */
 int audio_decode_frame(VideoState *is)
@@ -92,42 +92,42 @@ int audio_decode_frame(VideoState *is)
     int wanted_nb_samples;
     Frame *af;
 
-    if (is->paused)
+    if (is->control.paused)
         return -1;
 
     for (;;) {
 #if defined(_WIN32)
-        while (frame_queue_nb_remaining(&is->sampq) == 0) {
-            if ((av_gettime_relative() - audio_callback_time) > 1000000LL * is->audio_hw_buf_size / is->audio_tgt.bytes_per_sec / 2)
+        while (frame_queue_nb_remaining(&is->audio_track.frameq) == 0) {
+            if ((av_gettime_relative() - audio_callback_time) > 1000000LL * is->audio_out.hw_buf_size / is->audio_out.tgt.bytes_per_sec / 2)
                 return -1;
             av_usleep (1000);
         }
 #endif
-        if (!(af = frame_queue_peek_readable(&is->sampq)))
+        if (!(af = frame_queue_peek_readable(&is->audio_track.frameq)))
             return -1;
-        if (af->serial == is->audioq.serial) {
+        if (af->serial == is->audio_track.packetq.serial) {
             // 和上一段接不上（跳关键帧 / 重连后 serial 变了，或时间戳跳了 20ms 以上）：当作重新开始出声
-            if (low_latency && is->audio_running &&
-                (af->serial != is->audio_clock_serial ||
-                 (!isnan(af->pts) && !isnan(is->audio_clock) && fabs(af->pts - is->audio_clock) > 0.02)))
-                is->audio_running = 0;
+            if (low_latency && is->audio_out.running &&
+                (af->serial != is->audio_out.clock_serial ||
+                 (!isnan(af->pts) && !isnan(is->audio_out.clock) && fabs(af->pts - is->audio_out.clock) > 0.02)))
+                is->audio_out.running = 0;
             // 还没到播放时刻：不取走这帧，返回 -1 让回调输出一小段静音
             if (audio_frame_too_early(is, af)) {
-                is->audio_waits++;
+                is->audio_out.waits++;
                 return -1;
             }
         }
-        frame_queue_next(&is->sampq);
-        if (af->serial == is->audioq.serial && !audio_frame_too_late(is, af))
+        frame_queue_next(&is->audio_track.frameq);
+        if (af->serial == is->audio_track.packetq.serial && !audio_frame_too_late(is, af))
             break;
         // 跳过了帧（旧 serial 或落后太多）：下一段和上一段接不上
-        if (af->serial == is->audioq.serial)
-            is->audio_drops++;
-        audio_smooth_mark_discont(&is->asmooth);
+        if (af->serial == is->audio_track.packetq.serial)
+            is->audio_out.drops++;
+        audio_smooth_mark_discont(&is->audio_out.smooth);
     }
     // 时间戳和上一帧的结束时刻差 20ms 以上（丢包、重连、跳关键帧）：同样接不上
-    if (!isnan(af->pts) && !isnan(is->audio_clock) && fabs(af->pts - is->audio_clock) > 0.02)
-        audio_smooth_mark_discont(&is->asmooth);
+    if (!isnan(af->pts) && !isnan(is->audio_out.clock) && fabs(af->pts - is->audio_out.clock) > 0.02)
+        audio_smooth_mark_discont(&is->audio_out.smooth);
 
     data_size = av_samples_get_buffer_size(NULL, af->frame->ch_layout.nb_channels,
                                            af->frame->nb_samples,
@@ -135,80 +135,80 @@ int audio_decode_frame(VideoState *is)
 
     wanted_nb_samples = synchronize_audio(is, af->frame->nb_samples);
 
-    if (af->frame->format        != is->audio_src.fmt            ||
-        av_channel_layout_compare(&af->frame->ch_layout, &is->audio_src.ch_layout) ||
-        af->frame->sample_rate   != is->audio_src.freq           ||
-        (wanted_nb_samples       != af->frame->nb_samples && !is->swr_ctx)) {
-        swr_free(&is->swr_ctx);
-        swr_alloc_set_opts2(&is->swr_ctx,
-                            &is->audio_tgt.ch_layout, is->audio_tgt.fmt, is->audio_tgt.freq,
+    if (af->frame->format        != is->audio_out.src.fmt            ||
+        av_channel_layout_compare(&af->frame->ch_layout, &is->audio_out.src.ch_layout) ||
+        af->frame->sample_rate   != is->audio_out.src.freq           ||
+        (wanted_nb_samples       != af->frame->nb_samples && !is->audio_out.swr_ctx)) {
+        swr_free(&is->audio_out.swr_ctx);
+        swr_alloc_set_opts2(&is->audio_out.swr_ctx,
+                            &is->audio_out.tgt.ch_layout, is->audio_out.tgt.fmt, is->audio_out.tgt.freq,
                             &af->frame->ch_layout, af->frame->format, af->frame->sample_rate,
                             0, NULL);
-        if (!is->swr_ctx || swr_init(is->swr_ctx) < 0) {
+        if (!is->audio_out.swr_ctx || swr_init(is->audio_out.swr_ctx) < 0) {
             av_log(NULL, AV_LOG_ERROR,
                    "Cannot create sample rate converter for conversion of %d Hz %s %d channels to %d Hz %s %d channels!\n",
                     af->frame->sample_rate, av_get_sample_fmt_name(af->frame->format), af->frame->ch_layout.nb_channels,
-                    is->audio_tgt.freq, av_get_sample_fmt_name(is->audio_tgt.fmt), is->audio_tgt.ch_layout.nb_channels);
-            swr_free(&is->swr_ctx);
+                    is->audio_out.tgt.freq, av_get_sample_fmt_name(is->audio_out.tgt.fmt), is->audio_out.tgt.ch_layout.nb_channels);
+            swr_free(&is->audio_out.swr_ctx);
             return -1;
         }
-        if (av_channel_layout_copy(&is->audio_src.ch_layout, &af->frame->ch_layout) < 0)
+        if (av_channel_layout_copy(&is->audio_out.src.ch_layout, &af->frame->ch_layout) < 0)
             return -1;
-        is->audio_src.freq = af->frame->sample_rate;
-        is->audio_src.fmt = af->frame->format;
+        is->audio_out.src.freq = af->frame->sample_rate;
+        is->audio_out.src.fmt = af->frame->format;
     }
 
-    if (is->swr_ctx) {
+    if (is->audio_out.swr_ctx) {
         const uint8_t **in = (const uint8_t **)af->frame->extended_data;
-        uint8_t **out = &is->audio_buf1;
-        int out_count = (int64_t)wanted_nb_samples * is->audio_tgt.freq / af->frame->sample_rate + 256;
-        int out_size  = av_samples_get_buffer_size(NULL, is->audio_tgt.ch_layout.nb_channels, out_count, is->audio_tgt.fmt, 0);
+        uint8_t **out = &is->audio_out.buf1;
+        int out_count = (int64_t)wanted_nb_samples * is->audio_out.tgt.freq / af->frame->sample_rate + 256;
+        int out_size  = av_samples_get_buffer_size(NULL, is->audio_out.tgt.ch_layout.nb_channels, out_count, is->audio_out.tgt.fmt, 0);
         int len2;
         if (out_size < 0) {
             av_log(NULL, AV_LOG_ERROR, "av_samples_get_buffer_size() failed\n");
             return -1;
         }
         if (wanted_nb_samples != af->frame->nb_samples) {
-            if (swr_set_compensation(is->swr_ctx, (wanted_nb_samples - af->frame->nb_samples) * is->audio_tgt.freq / af->frame->sample_rate,
-                                        wanted_nb_samples * is->audio_tgt.freq / af->frame->sample_rate) < 0) {
+            if (swr_set_compensation(is->audio_out.swr_ctx, (wanted_nb_samples - af->frame->nb_samples) * is->audio_out.tgt.freq / af->frame->sample_rate,
+                                        wanted_nb_samples * is->audio_out.tgt.freq / af->frame->sample_rate) < 0) {
                 av_log(NULL, AV_LOG_ERROR, "swr_set_compensation() failed\n");
                 return -1;
             }
         }
-        av_fast_malloc(&is->audio_buf1, &is->audio_buf1_size, out_size);
-        if (!is->audio_buf1)
+        av_fast_malloc(&is->audio_out.buf1, &is->audio_out.buf1_size, out_size);
+        if (!is->audio_out.buf1)
             return AVERROR(ENOMEM);
-        len2 = swr_convert(is->swr_ctx, out, out_count, in, af->frame->nb_samples);
+        len2 = swr_convert(is->audio_out.swr_ctx, out, out_count, in, af->frame->nb_samples);
         if (len2 < 0) {
             av_log(NULL, AV_LOG_ERROR, "swr_convert() failed\n");
             return -1;
         }
         if (len2 == out_count) {
             av_log(NULL, AV_LOG_WARNING, "audio buffer is probably too small\n");
-            if (swr_init(is->swr_ctx) < 0)
-                swr_free(&is->swr_ctx);
+            if (swr_init(is->audio_out.swr_ctx) < 0)
+                swr_free(&is->audio_out.swr_ctx);
         }
-        is->audio_buf = is->audio_buf1;
-        resampled_data_size = len2 * is->audio_tgt.ch_layout.nb_channels * av_get_bytes_per_sample(is->audio_tgt.fmt);
+        is->audio_out.buf = is->audio_out.buf1;
+        resampled_data_size = len2 * is->audio_out.tgt.ch_layout.nb_channels * av_get_bytes_per_sample(is->audio_out.tgt.fmt);
     } else {
-        is->audio_buf = af->frame->data[0];
+        is->audio_out.buf = af->frame->data[0];
         resampled_data_size = data_size;
     }
 
-    audio_clock0 = is->audio_clock;
+    audio_clock0 = is->audio_out.clock;
     /* update the audio clock with the pts */
     if (!isnan(af->pts))
-        is->audio_clock = af->pts + (double) af->frame->nb_samples / af->frame->sample_rate;
+        is->audio_out.clock = af->pts + (double) af->frame->nb_samples / af->frame->sample_rate;
     else
-        is->audio_clock = NAN;
-    is->audio_clock_serial = af->serial;
+        is->audio_out.clock = NAN;
+    is->audio_out.clock_serial = af->serial;
 #ifdef DEBUG
     {
         static double last_clock;
         printf("audio: delay=%0.3f clock=%0.3f clock0=%0.3f\n",
-               is->audio_clock - last_clock,
-               is->audio_clock, audio_clock0);
-        last_clock = is->audio_clock;
+               is->audio_out.clock - last_clock,
+               is->audio_out.clock, audio_clock0);
+        last_clock = is->audio_out.clock;
     }
 #endif
     return resampled_data_size;
@@ -251,64 +251,64 @@ void sdl_audio_callback(void *opaque, Uint8 *stream, int len)
     int audio_size, len1;
     Uint8 *stream_start = stream;
     int len_total = len;
-    int channels = is->audio_tgt.ch_layout.nb_channels;
+    int channels = is->audio_out.tgt.ch_layout.nb_channels;
 
     audio_callback_time = av_gettime_relative();
 
     while (len > 0) {
-        if (is->audio_buf_index >= is->audio_buf_size) {
-           int waits = is->audio_waits;
+        if (is->audio_out.buf_index >= is->audio_out.buf_size) {
+           int waits = is->audio_out.waits;
            audio_size = audio_decode_frame(is);
            if (audio_size < 0) {
                const uint8_t *fade = NULL;
                int fade_size = 0;
 
-               if (is->audio_waits == waits && is->audio_running)
-                   is->audio_underruns++;
-               is->audio_running = 0;
+               if (is->audio_out.waits == waits && is->audio_out.running)
+                   is->audio_out.underruns++;
+               is->audio_out.running = 0;
                // 有声 → 没数据：先播 5ms 渐弱，避免波形突然掉到 0 产生咔哒声
                if (smooth_enabled())
-                   fade_size = audio_smooth_on_silence(&is->asmooth, &fade, channels, is->audio_tgt.freq);
+                   fade_size = audio_smooth_on_silence(&is->audio_out.smooth, &fade, channels, is->audio_out.tgt.freq);
                if (fade_size > 0) {
-                   is->audio_buf = (uint8_t *)fade;
-                   is->audio_buf_size = fade_size;
+                   is->audio_out.buf = (uint8_t *)fade;
+                   is->audio_out.buf_size = fade_size;
                } else {
                    /* if error, just output silence */
-                   is->audio_buf = NULL;
-                   is->audio_buf_size = SDL_AUDIO_MIN_BUFFER_SIZE / is->audio_tgt.frame_size * is->audio_tgt.frame_size;
+                   is->audio_out.buf = NULL;
+                   is->audio_out.buf_size = SDL_AUDIO_MIN_BUFFER_SIZE / is->audio_out.tgt.frame_size * is->audio_out.tgt.frame_size;
                }
            } else {
-               is->audio_running = 1;
+               is->audio_out.running = 1;
                // 从静音恢复 / 丢过帧 / 时间戳跳变：开头 5ms 和上一段做交叉淡化
                if (smooth_enabled())
-                   is->audio_buf = (uint8_t *)audio_smooth_on_audio(&is->asmooth, is->audio_buf, audio_size,
-                                                                     channels, is->audio_tgt.freq);
-               if (is->show_mode != SHOW_MODE_VIDEO)
-                   update_sample_display(is, (int16_t *)is->audio_buf, audio_size);
-               is->audio_buf_size = audio_size;
+                   is->audio_out.buf = (uint8_t *)audio_smooth_on_audio(&is->audio_out.smooth, is->audio_out.buf, audio_size,
+                                                                     channels, is->audio_out.tgt.freq);
+               if (is->display.show_mode != SHOW_MODE_VIDEO)
+                   update_sample_display(is, (int16_t *)is->audio_out.buf, audio_size);
+               is->audio_out.buf_size = audio_size;
            }
-           is->audio_buf_index = 0;
+           is->audio_out.buf_index = 0;
         }
-        len1 = is->audio_buf_size - is->audio_buf_index;
+        len1 = is->audio_out.buf_size - is->audio_out.buf_index;
         if (len1 > len)
             len1 = len;
-        if (!is->muted && is->audio_buf && is->audio_volume == SDL_MIX_MAXVOLUME)
-            memcpy(stream, (uint8_t *)is->audio_buf + is->audio_buf_index, len1);
+        if (!is->audio_out.muted && is->audio_out.buf && is->audio_out.volume == SDL_MIX_MAXVOLUME)
+            memcpy(stream, (uint8_t *)is->audio_out.buf + is->audio_out.buf_index, len1);
         else {
             memset(stream, 0, len1);
-            if (!is->muted && is->audio_buf)
-                SDL_MixAudioFormat(stream, (uint8_t *)is->audio_buf + is->audio_buf_index, AUDIO_S16SYS, len1, is->audio_volume);
+            if (!is->audio_out.muted && is->audio_out.buf)
+                SDL_MixAudioFormat(stream, (uint8_t *)is->audio_out.buf + is->audio_out.buf_index, AUDIO_S16SYS, len1, is->audio_out.volume);
         }
         len -= len1;
         stream += len1;
-        is->audio_buf_index += len1;
+        is->audio_out.buf_index += len1;
     }
-    is->audio_write_buf_size = is->audio_buf_size - is->audio_buf_index;
-    test_dump_audio(stream_start, len_total, is->audio_tgt.freq, channels);
+    is->audio_out.write_buf_size = is->audio_out.buf_size - is->audio_out.buf_index;
+    test_dump_audio(stream_start, len_total, is->audio_out.tgt.freq, channels);
     /* Let's assume the audio driver that is used by SDL has two periods. */
-    if (!isnan(is->audio_clock)) {
-        set_clock_at(&is->audclk, is->audio_clock - (double)(2 * is->audio_hw_buf_size + is->audio_write_buf_size) / is->audio_tgt.bytes_per_sec, is->audio_clock_serial, audio_callback_time / 1000000.0);
-        sync_clock_to_slave(&is->extclk, &is->audclk);
+    if (!isnan(is->audio_out.clock)) {
+        set_clock_at(&is->sync.audclk, is->audio_out.clock - (double)(2 * is->audio_out.hw_buf_size + is->audio_out.write_buf_size) / is->audio_out.tgt.bytes_per_sec, is->audio_out.clock_serial, audio_callback_time / 1000000.0);
+        sync_clock_to_slave(&is->sync.extclk, &is->sync.audclk);
     }
 }
 
