@@ -31,8 +31,9 @@ int live_latency_init(LiveLatency *l, int min_ms, int max_ms)
 {
     memset(l, 0, sizeof(*l));
     l->mutex = SDL_CreateMutex();
-    if (!l->mutex)
+    if (!l->mutex) {
         return AVERROR(ENOMEM);
+    }
     l->min_target = FFMAX(min_ms, 0) / 1000.0;
     l->max_target = FFMAX(max_ms, min_ms) / 1000.0;
     reset_locked(l);
@@ -41,8 +42,9 @@ int live_latency_init(LiveLatency *l, int min_ms, int max_ms)
 
 void live_latency_uninit(LiveLatency *l)
 {
-    if (l->mutex)
+    if (l->mutex) {
         SDL_DestroyMutex(l->mutex);
+    }
     l->mutex = NULL;
 }
 
@@ -57,8 +59,9 @@ void live_latency_on_packet(LiveLatency *l, double pts, double now)
 {
     double o;
 
-    if (isnan(pts))
+    if (isnan(pts)) {
         return;
+    }
     o = now - pts;
 
     SDL_LockMutex(l->mutex);
@@ -90,8 +93,9 @@ void live_latency_on_frame(LiveLatency *l, double pts, double now)
 {
     double e, diff, wanted;
 
-    if (isnan(pts))
+    if (isnan(pts)) {
         return;
+    }
 
     SDL_LockMutex(l->mutex);
     if (!l->has_base) {
@@ -129,11 +133,13 @@ double live_latency_render_time(LiveLatency *l, double pts)
 {
     double t = NAN;
 
-    if (isnan(pts))
+    if (isnan(pts)) {
         return NAN;
+    }
     SDL_LockMutex(l->mutex);
-    if (l->has_base)
+    if (l->has_base) {
         t = pts + l->base + l->target;
+    }
     SDL_UnlockMutex(l->mutex);
     return t;
 }
@@ -142,11 +148,13 @@ double live_latency_lag(LiveLatency *l, double pts, double now)
 {
     double lag = NAN;
 
-    if (isnan(pts))
+    if (isnan(pts)) {
         return NAN;
+    }
     SDL_LockMutex(l->mutex);
-    if (l->has_base)
+    if (l->has_base) {
         lag = now - pts - l->base;
+    }
     SDL_UnlockMutex(l->mutex);
     return lag;
 }

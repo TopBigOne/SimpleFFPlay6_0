@@ -4,8 +4,9 @@
 int live_metrics_open(LiveMetrics *m, const char *path, int interval_sec)
 {
     memset(m, 0, sizeof(*m));
-    if (!path)
+    if (!path) {
         return 0;
+    }
     m->f = fopen(path, "w");
     if (!m->f) {
         av_log(NULL, AV_LOG_ERROR, "Cannot open metrics file '%s'\n", path);
@@ -21,11 +22,13 @@ void live_metrics_on_frame_shown(LiveMetrics *m, double lag)
 {
     int bin;
 
-    if (!m->f)
+    if (!m->f) {
         return;
+    }
     m->frames_shown++;
-    if (isnan(lag))
+    if (isnan(lag)) {
         return;
+    }
     bin = av_clip((int)(lag * 1000 / LIVE_METRICS_LAG_BIN_MS), 0, LIVE_METRICS_LAG_BINS - 1);
     m->lag_interval[bin]++;
     m->lag_total[bin]++;
@@ -37,15 +40,18 @@ static int hist_percentile(const unsigned *h, double q)
     uint64_t n = 0, acc = 0, want;
     int i;
 
-    for (i = 0; i < LIVE_METRICS_LAG_BINS; i++)
+    for (i = 0; i < LIVE_METRICS_LAG_BINS; i++) {
         n += h[i];
-    if (!n)
+    }
+    if (!n) {
         return -1;
+    }
     want = (uint64_t)ceil(q * n);
     for (i = 0; i < LIVE_METRICS_LAG_BINS; i++) {
         acc += h[i];
-        if (acc >= want)
+        if (acc >= want) {
             return (i + 1) * LIVE_METRICS_LAG_BIN_MS;
+        }
     }
     return LIVE_METRICS_LAG_BINS * LIVE_METRICS_LAG_BIN_MS;
 }
@@ -73,8 +79,9 @@ void live_metrics_tick(VideoState *is)
     int64_t now = av_gettime_relative();
     double secs;
 
-    if (!m->f || now - m->last_emit_us < m->interval_us)
+    if (!m->f || now - m->last_emit_us < m->interval_us) {
         return;
+    }
     secs = (now - m->last_emit_us) / 1000000.0;
     fprintf(m->f, "{\"type\":\"interval\",\"t\":%.1f,\"fps\":%.1f,\"kbps\":%.0f,"
                   "\"lag_ms\":{\"p50\":%d,\"p95\":%d,\"p99\":%d},",
@@ -97,8 +104,9 @@ void live_metrics_close(VideoState *is)
     LiveMetrics *m = &is->metrics;
     double secs;
 
-    if (!m->f)
+    if (!m->f) {
         return;
+    }
     secs = FFMAX((av_gettime_relative() - m->start_us) / 1000000.0, 0.001);
     fprintf(m->f, "{\"type\":\"summary\",\"t\":%.1f,\"fps\":%.1f,\"kbps\":%.0f,"
                   "\"lag_ms\":{\"p50\":%d,\"p95\":%d,\"p99\":%d},",

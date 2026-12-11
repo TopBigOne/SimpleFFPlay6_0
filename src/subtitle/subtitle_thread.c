@@ -1,6 +1,6 @@
 /*
  * 本文件拆自 FFmpeg 6.0 fftools/ffplay.c（Copyright (c) 2003 Fabrice Bellard），
- * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static 和 #include。
+ * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static、#include，并给控制语句补上 {}。
  */
 #include "subtitle/subtitle_thread.h"
 
@@ -12,17 +12,20 @@ int subtitle_thread(void *arg)
     double pts;
 
     for (;;) {
-        if (!(sp = frame_queue_peek_writable(&is->subtitle_track.frameq)))
+        if (!(sp = frame_queue_peek_writable(&is->subtitle_track.frameq))) {
             return 0;
+        }
 
-        if ((got_subtitle = decoder_decode_frame(&is->subtitle_track.decoder, NULL, &sp->sub)) < 0)
+        if ((got_subtitle = decoder_decode_frame(&is->subtitle_track.decoder, NULL, &sp->sub)) < 0) {
             break;
+        }
 
         pts = 0;
 
         if (got_subtitle && sp->sub.format == 0) {
-            if (sp->sub.pts != AV_NOPTS_VALUE)
+            if (sp->sub.pts != AV_NOPTS_VALUE) {
                 pts = sp->sub.pts / (double)AV_TIME_BASE;
+            }
             sp->pts = pts;
             sp->serial = is->subtitle_track.decoder.pkt_serial;
             sp->width = is->subtitle_track.decoder.avctx->width;

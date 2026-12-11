@@ -1,21 +1,23 @@
 /*
  * 本文件拆自 FFmpeg 6.0 fftools/ffplay.c（Copyright (c) 2003 Fabrice Bellard），
- * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static 和 #include。
+ * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static、#include，并给控制语句补上 {}。
  */
 #include "sync/av_sync.h"
 #include "sync/clock.h"
 
 int get_master_sync_type(VideoState *is) {
     if (is->sync.av_sync_type == AV_SYNC_VIDEO_MASTER) {
-        if (is->video_track.st)
+        if (is->video_track.st) {
             return AV_SYNC_VIDEO_MASTER;
-        else
+        } else {
             return AV_SYNC_AUDIO_MASTER;
+        }
     } else if (is->sync.av_sync_type == AV_SYNC_AUDIO_MASTER) {
-        if (is->audio_track.st)
+        if (is->audio_track.st) {
             return AV_SYNC_AUDIO_MASTER;
-        else
+        } else {
             return AV_SYNC_EXTERNAL_CLOCK;
+        }
     } else {
         return AV_SYNC_EXTERNAL_CLOCK;
     }
@@ -49,8 +51,9 @@ void check_external_clock_speed(VideoState *is) {
        set_clock_speed(&is->sync.extclk, FFMIN(EXTERNAL_CLOCK_SPEED_MAX, is->sync.extclk.speed + EXTERNAL_CLOCK_SPEED_STEP));
    } else {
        double speed = is->sync.extclk.speed;
-       if (speed != 1.0)
+       if (speed != 1.0) {
            set_clock_speed(&is->sync.extclk, speed + EXTERNAL_CLOCK_SPEED_STEP * (1.0 - speed) / fabs(1.0 - speed));
+       }
    }
 }
 
@@ -69,12 +72,13 @@ double compute_target_delay(double delay, VideoState *is)
            if it is the best guess */
         sync_threshold = FFMAX(AV_SYNC_THRESHOLD_MIN, FFMIN(AV_SYNC_THRESHOLD_MAX, delay));
         if (!isnan(diff) && fabs(diff) < is->input.max_frame_duration) {
-            if (diff <= -sync_threshold)
+            if (diff <= -sync_threshold) {
                 delay = FFMAX(0, delay + diff);
-            else if (diff >= sync_threshold && delay > AV_SYNC_FRAMEDUP_THRESHOLD)
+            } else if (diff >= sync_threshold && delay > AV_SYNC_FRAMEDUP_THRESHOLD) {
                 delay = delay + diff;
-            else if (diff >= sync_threshold)
+            } else if (diff >= sync_threshold) {
                 delay = 2 * delay;
+            }
         }
     }
 

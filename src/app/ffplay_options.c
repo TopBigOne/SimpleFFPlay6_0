@@ -1,6 +1,6 @@
 /*
  * 本文件拆自 FFmpeg 6.0 fftools/ffplay.c（Copyright (c) 2003 Fabrice Bellard），
- * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static 和 #include。
+ * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static、#include，并给控制语句补上 {}。
  */
 #include "app/ffplay_options.h"
 #include "common/player_options.h"
@@ -39,13 +39,13 @@ static int opt_format(void *optctx, const char *opt, const char *arg)
 
 static int opt_sync(void *optctx, const char *opt, const char *arg)
 {
-    if (!strcmp(arg, "audio"))
+    if (!strcmp(arg, "audio")) {
         player_opts.playback.av_sync_type = AV_SYNC_AUDIO_MASTER;
-    else if (!strcmp(arg, "video"))
+    } else if (!strcmp(arg, "video")) {
         player_opts.playback.av_sync_type = AV_SYNC_VIDEO_MASTER;
-    else if (!strcmp(arg, "ext"))
+    } else if (!strcmp(arg, "ext")) {
         player_opts.playback.av_sync_type = AV_SYNC_EXTERNAL_CLOCK;
-    else {
+    } else {
         av_log(NULL, AV_LOG_ERROR, "Unknown value for %s: %s\n", opt, arg);
         exit(1);
     }
@@ -81,8 +81,9 @@ void opt_input_file(void *optctx, const char *filename)
                 filename, player_opts.input.filename);
         exit(1);
     }
-    if (!strcmp(filename, "-"))
+    if (!strcmp(filename, "-")) {
         filename = "fd:";
+    }
     player_opts.input.filename = filename;
 }
 

@@ -1,6 +1,6 @@
 /*
  * 本文件拆自 FFmpeg 6.0 fftools/ffplay.c（Copyright (c) 2003 Fabrice Bellard），
- * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static 和 #include。
+ * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static、#include，并给控制语句补上 {}。
  */
 #include "pipeline/frame_queue.h"
 
@@ -25,9 +25,11 @@ int frame_queue_init(FrameQueue *f, PacketQueue *pktq, int max_size, int keep_la
     f->pktq = pktq;
     f->max_size = FFMIN(max_size, FRAME_QUEUE_SIZE);
     f->keep_last = !!keep_last;
-    for (i = 0; i < f->max_size; i++)
-        if (!(f->queue[i].frame = av_frame_alloc()))
+    for (i = 0; i < f->max_size; i++) {
+        if (!(f->queue[i].frame = av_frame_alloc())) {
             return AVERROR(ENOMEM);
+        }
+    }
     return 0;
 }
 
@@ -75,8 +77,9 @@ Frame *frame_queue_peek_writable(FrameQueue *f)
     }
     SDL_UnlockMutex(f->mutex);
 
-    if (f->pktq->abort_request)
+    if (f->pktq->abort_request) {
         return NULL;
+    }
 
     return &f->queue[f->windex];
 }
@@ -91,16 +94,18 @@ Frame *frame_queue_peek_readable(FrameQueue *f)
     }
     SDL_UnlockMutex(f->mutex);
 
-    if (f->pktq->abort_request)
+    if (f->pktq->abort_request) {
         return NULL;
+    }
 
     return &f->queue[(f->rindex + f->rindex_shown) % f->max_size];
 }
 
 void frame_queue_push(FrameQueue *f)
 {
-    if (++f->windex == f->max_size)
+    if (++f->windex == f->max_size) {
         f->windex = 0;
+    }
     SDL_LockMutex(f->mutex);
     f->size++;
     SDL_CondSignal(f->cond);
@@ -114,8 +119,9 @@ void frame_queue_next(FrameQueue *f)
         return;
     }
     frame_queue_unref_item(&f->queue[f->rindex]);
-    if (++f->rindex == f->max_size)
+    if (++f->rindex == f->max_size) {
         f->rindex = 0;
+    }
     SDL_LockMutex(f->mutex);
     f->size--;
     SDL_CondSignal(f->cond);
@@ -132,8 +138,9 @@ int frame_queue_nb_remaining(FrameQueue *f)
 int64_t frame_queue_last_pos(FrameQueue *f)
 {
     Frame *fp = &f->queue[f->rindex];
-    if (f->rindex_shown && fp->serial == f->pktq->serial)
+    if (f->rindex_shown && fp->serial == f->pktq->serial) {
         return fp->pos;
-    else
+    } else {
         return -1;
+    }
 }

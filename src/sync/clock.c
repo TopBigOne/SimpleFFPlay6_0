@@ -1,13 +1,14 @@
 /*
  * 本文件拆自 FFmpeg 6.0 fftools/ffplay.c（Copyright (c) 2003 Fabrice Bellard），
- * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static 和 #include。
+ * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static、#include，并给控制语句补上 {}。
  */
 #include "sync/clock.h"
 
 double get_clock(Clock *c)
 {
-    if (*c->queue_serial != c->serial)
+    if (*c->queue_serial != c->serial) {
         return NAN;
+    }
     if (c->paused) {
         return c->pts;
     } else {
@@ -48,6 +49,7 @@ void sync_clock_to_slave(Clock *c, Clock *slave)
 {
     double clock = get_clock(c);
     double slave_clock = get_clock(slave);
-    if (!isnan(slave_clock) && (isnan(clock) || fabs(clock - slave_clock) > AV_NOSYNC_THRESHOLD))
+    if (!isnan(slave_clock) && (isnan(clock) || fabs(clock - slave_clock) > AV_NOSYNC_THRESHOLD)) {
         set_clock(c, slave_clock, slave->serial);
+    }
 }

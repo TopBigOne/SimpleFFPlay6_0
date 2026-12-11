@@ -45,7 +45,7 @@
 
 ### 3.1 base：网络的固定延迟（读线程）
 
-`live_latency_on_packet()`（[live_latency.c:50](../src/live/live_latency.c#L50)），由 [read_thread.c](../src/demux/read_thread.c) 的 `live_on_packet()` 对**参考流**（有视频用视频，否则用音频）的每个包调用：
+`live_latency_on_packet()`（[live_latency.c:58](../src/live/live_latency.c#L58)），由 [read_thread.c](../src/demux/read_thread.c) 的 `live_on_packet()` 对**参考流**（有视频用视频，否则用音频）的每个包调用：
 
 ```
 o    = 到达时刻 − pts                  // 这个包"从时间戳到到达"花了多久（含摄像头时钟偏差）
@@ -59,7 +59,7 @@ base = 最近约 2 秒内 o 的最小值         // 最顺利的那个包
 
 ### 3.2 抖动与目标延迟（视频解码线程）
 
-`live_latency_on_frame()`（[live_latency.c:83](../src/live/live_latency.c#L83)），在 [video_decoder_thread.c:22](../src/video/video_decoder_thread.c#L22) 每解出一帧、**进帧队列之前**调用（进队列可能阻塞，要在阻塞前记时间）：
+`live_latency_on_frame()`（[live_latency.c:92](../src/live/live_latency.c#L92)），在 [video_decoder_thread.c:33](../src/video/video_decoder_thread.c#L33) 每解出一帧、**进帧队列之前**调用（进队列可能阻塞，要在阻塞前记时间）：
 
 ```
 e      = max(解码完成时刻 − pts − base, 0)       // 这帧比"最顺利情况"晚了多少：网络抖动 + 排队 + 解码耗时
@@ -82,7 +82,7 @@ target = clamp(target, latency_min, latency_max)              // 默认 [30ms, 3
 
 ## 4. 追帧：按截止时刻显示和丢帧（主线程）
 
-[video_refresh.c:80](../src/video/video_refresh.c#L80)，每次检查队头帧 `vp`：
+[video_refresh.c:94-117](../src/video/video_refresh.c#L94-L117)，每次检查队头帧 `vp`：
 
 ```
 render_time = vp.pts + base + target
@@ -119,7 +119,7 @@ if 积压 > 2 × latency_max（默认 600ms）:
 
 ## 6. 音频怎么跟上
 
-低延迟模式**以视频为主时钟**（[stream.c:385](../src/demux/stream.c#L385)），音频去追视频（[audio_output.c](../src/audio/audio_output.c)）：
+低延迟模式**以视频为主时钟**（[stream.c:396](../src/demux/stream.c#L396)），音频去追视频（[audio_output.c](../src/audio/audio_output.c)）：
 
 | 情况                                                     | 处理                                               | 位置                               |
 |----------------------------------------------------------|----------------------------------------------------|------------------------------------|
@@ -130,7 +130,7 @@ if 积压 > 2 × latency_max（默认 600ms）:
 
 - **为什么要"没到时刻先静音"**：视频要等到截止时刻才显示，音频如果解出就播，会比画面超前约 `target`。加上这条后实测音画差从 +50ms 降到 ±10ms 以内。原则同 WebRTC 音画同步：谁快就给谁加延迟。
 - 判断"到没到"时减去了约 2 个声卡缓冲的时长：这次写进 SDL 的数据要过这么久才真正响。
-- 声卡缓冲从约 2048 采样（≈46ms）降到 512 采样（≈11ms）：每秒回调 120 次（[audio_output.c:246](../src/audio/audio_output.c#L246)）。
+- 声卡缓冲从约 2048 采样（≈46ms）降到 512 采样（≈11ms）：每秒回调 120 次（[audio_output.c:524](../src/audio/audio_output.c#L524)）。
 
 ## 7. 其他配套改动
 
@@ -139,7 +139,7 @@ if 积压 > 2 × latency_max（默认 600ms）:
 | 读线程不停读（`player_opts.playback.infinite_buffer = 1`）  | 数据不积在 socket 里，延迟统一由显示端控制                          | [input_open.c](../src/demux/input_open.c) `configure_infinite_buffer()`|
 | `fflags nobuffer`                      | 探测阶段少缓存                                                      | [input_open.c](../src/demux/input_open.c) `add_default_format_opts()`|
 | `analyzeduration` 默认 1 秒（原 5 秒） | 起播和重连快约 4 秒                                                 | [input_open.c](../src/demux/input_open.c) `add_default_format_opts()`|
-| `AV_CODEC_FLAG_LOW_DELAY`              | 解码器不为 B 帧攒帧，**摄像头必须关闭 B 帧**                        | [stream.c:220](../src/demux/stream.c#L220)                        |
+| `AV_CODEC_FLAG_LOW_DELAY`              | 解码器不为 B 帧攒帧，**摄像头必须关闭 B 帧**                        | [decoder_context.c:67](../src/pipeline/decoder_context.c#L67)                        |
 | 断线自动重连                           | 重连后 `live_latency_reset()` 重建 base，新连接的时间戳可能从头开始 | [live_reconnect.c](../src/live/live_reconnect.c) `handle_disconnect()` |
 
 用户自己给了 `-fflags`、`-analyzeduration` 时以用户的为准。

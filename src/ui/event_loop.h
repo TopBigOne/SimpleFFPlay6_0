@@ -15,10 +15,10 @@ void do_exit(VideoState *is);
 
 /**
  * @brief SIGINT / SIGTERM 处理：exit(123)
+ * @param[in] sig  信号编号（未使用）
  */
 void sigterm_handler(int sig);
 
-/* handle an event sent by the GUI */
 /**
  * @brief 主事件循环，永不返回（退出走 do_exit）
  * @param[in] cur_stream  播放状态

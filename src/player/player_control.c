@@ -1,6 +1,6 @@
 /*
  * 本文件拆自 FFmpeg 6.0 fftools/ffplay.c（Copyright (c) 2003 Fabrice Bellard），
- * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static 和 #include。
+ * 遵循 GNU LGPL 2.1 或更高版本。函数体保持原样，仅调整 static、#include，并给控制语句补上 {}。
  */
 #include "player/player_control.h"
 #include "sync/av_sync.h"
@@ -13,8 +13,9 @@ void stream_seek(VideoState *is, int64_t pos, int64_t rel, int by_bytes)
         is->control.seek_pos = pos;
         is->control.seek_rel = rel;
         is->control.seek_flags &= ~AVSEEK_FLAG_BYTE;
-        if (by_bytes)
+        if (by_bytes) {
             is->control.seek_flags |= AVSEEK_FLAG_BYTE;
+        }
         is->control.seek_req = 1;
         SDL_CondSignal(is->read.continue_read_cond);
     }
@@ -55,8 +56,9 @@ void update_volume(VideoState *is, int sign, double step)
 void step_to_next_frame(VideoState *is)
 {
     /* if the stream is paused unpause it, then step */
-    if (is->control.paused)
+    if (is->control.paused) {
         stream_toggle_pause(is);
+    }
     is->control.step = 1;
 }
 
@@ -83,8 +85,9 @@ void seek_chapter(VideoState *is, int incr)
     int64_t pos = get_master_clock(is) * AV_TIME_BASE;
     int i;
 
-    if (!is->input.ic->nb_chapters)
+    if (!is->input.ic->nb_chapters) {
         return;
+    }
 
     /* find the current chapter */
     for (i = 0; i < is->input.ic->nb_chapters; i++) {
@@ -97,8 +100,9 @@ void seek_chapter(VideoState *is, int incr)
 
     i += incr;
     i = FFMAX(i, 0);
-    if (i >= is->input.ic->nb_chapters)
+    if (i >= is->input.ic->nb_chapters) {
         return;
+    }
 
     av_log(NULL, AV_LOG_VERBOSE, "Seeking to chapter %d.\n", i);
     stream_seek(is, av_rescale_q(is->input.ic->chapters[i]->start, is->input.ic->chapters[i]->time_base,
