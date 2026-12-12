@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11px;fill:#111827}
+    .v{font-family:Menlo,Consolas,monospace;font-size:15px;font-weight:700;text-anchor:middle}
+    .red{fill:#dc2626}
+    .th{font-weight:600;fill:#ffffff;font-size:12.5px}
+  </style>
+  <rect width="1200" height="860" fill="#ffffff"/>
+  <text x="20" y="34" class="h">一次 seek 的完整时序：三个 serial 每一步的值</text>
+  <text x="20" y="56" class="s">故意选了最容易出错的时序：解码线程刚从队列取出一个旧包 P3（还没来得及检查），读线程就 flush 了。橙底 = 这一步刚变的值。</text>
+
+  <!-- header -->
+  <rect x="20" y="72" width="1160" height="32" fill="#374151"/>
+  <text x="30" y="93" class="th">时刻</text>
+  <text x="80" y="93" class="th">读线程</text>
+  <text x="320" y="93" class="th">解码线程</text>
+  <text x="672" y="87" class="th" text-anchor="middle">①</text><text x="672" y="100" class="th" text-anchor="middle" style="font-size:10px">q-&gt;serial</text>
+  <text x="762" y="87" class="th" text-anchor="middle">②</text><text x="762" y="100" class="th" text-anchor="middle" style="font-size:10px">队列里包的戳</text>
+  <text x="852" y="87" class="th" text-anchor="middle">③</text><text x="852" y="100" class="th" text-anchor="middle" style="font-size:10px">d-&gt;pkt_serial</text>
+  <text x="900" y="93" class="th">说明</text>
+
+  <!-- row backgrounds -->
+  <rect x="20" y="104" width="1160" height="70" fill="#f9fafb"/>
+  <rect x="20" y="174" width="1160" height="70" fill="#ffffff"/>
+  <rect x="20" y="244" width="1160" height="70" fill="#f9fafb"/>
+  <rect x="20" y="314" width="1160" height="70" fill="#ffffff"/>
+  <rect x="20" y="384" width="1160" height="80" fill="#fef2f2"/>
+  <rect x="20" y="464" width="1160" height="80" fill="#fef2f2"/>
+  <rect x="20" y="544" width="1160" height="80" fill="#f0fdf4"/>
+  <rect x="20" y="624" width="1160" height="70" fill="#f0fdf4"/>
+
+  <!-- value cell highlight helper rects -->
+  <!-- t0 -->
+  <text x="30" y="134" class="t">t0</text>
+  <text x="80" y="134" class="c">packet_queue_init</text>
+  <text x="80" y="152" class="s">memset 清零</text>
+  <text x="320" y="134" class="c">decoder_init</text>
+  <text x="320" y="152" class="s">pkt_serial = -1（decoder.c:18）</text>
+  <text x="672" y="146" class="v">0</text>
+  <text x="762" y="146" class="v">—</text>
+  <text x="852" y="146" class="v">-1</text>
+  <text x="900" y="134" class="s">-1 表示“还没取过包”，</text>
+  <text x="900" y="152" class="s">保证第一个包一定被当成新一代</text>
+
+  <!-- t1 -->
+  <text x="30" y="204" class="t">t1</text>
+  <text x="80" y="204" class="c">decoder_start</text>
+  <text x="80" y="222" class="c">→ packet_queue_start</text>
+  <text x="320" y="204" class="s">线程刚创建，阻塞在 packet_queue_get</text>
+  <text x="320" y="222" class="s">的 SDL_CondWait 上</text>
+  <rect x="647" y="196" width="50" height="28" rx="4" fill="#fed7aa"/>
+  <text x="672" y="216" class="v">1</text>
+  <text x="762" y="216" class="v">—</text>
+  <text x="852" y="216" class="v">-1</text>
+  <text x="900" y="204" class="s">打开流本身就算“开始新一代”</text>
+  <text x="900" y="222" class="s">（packet_queue.c:125）</text>
+
+  <!-- t2 -->
+  <text x="30" y="274" class="t">t2</text>
+  <text x="80" y="274" class="s">put P1、P2，</text>
+  <text x="80" y="292" class="s">各盖戳 1</text>
+  <text x="320" y="274" class="s">get P1：old=-1，新=1，不等</text>
+  <text x="320" y="292" class="c">→ reset_decoder_on_serial_change</text>
+  <text x="672" y="286" class="v">1</text>
+  <rect x="737" y="266" width="50" height="28" rx="4" fill="#fed7aa"/>
+  <text x="762" y="286" class="v">1</text>
+  <rect x="827" y="266" width="50" height="28" rx="4" fill="#fed7aa"/>
+  <text x="852" y="286" class="v">1</text>
+  <text x="900" y="274" class="s">对空解码器 flush 一次，无害。</text>
+  <text x="900" y="292" class="s">① == ③，P1 送进解码器</text>
+
+  <!-- t3 -->
+  <text x="30" y="344" class="t">t3</text>
+  <text x="80" y="344" class="s">put P3、P4</text>
+  <text x="320" y="344" class="s">P2 解完；get P3 返回，锁已释放，</text>
+  <text x="320" y="362" class="s">P3 已在解码线程手里</text>
+  <text x="672" y="356" class="v">1</text>
+  <text x="762" y="356" class="v">1</text>
+  <text x="852" y="356" class="v">1</text>
+  <text x="900" y="344" class="s">队列里只剩 P4。</text>
+  <text x="900" y="362" class="s">下一行代码还没执行</text>
+
+  <!-- t4 -->
+  <text x="30" y="414" class="t red">t4</text>
+  <text x="80" y="414" class="s">用户按 →，perform_seek_request：</text>
+  <text x="80" y="432" class="c red">packet_queue_flush</text>
+  <text x="80" y="450" class="s">释放 P4，serial++</text>
+  <text x="320" y="414" class="s">（被调度出去了，什么都没做）</text>
+  <rect x="647" y="406" width="50" height="28" rx="4" fill="#fed7aa"/>
+  <text x="672" y="426" class="v red">2</text>
+  <text x="762" y="426" class="v">空</text>
+  <text x="852" y="426" class="v">1</text>
+  <text x="900" y="414" class="s">flush 够不着 P3：它已经不在队列里，</text>
+  <text x="900" y="432" class="s">而在另一个线程的局部变量 d-&gt;pkt 里。</text>
+  <text x="900" y="450" class="s">也够不着解码器内部的 s1 参考帧</text>
+
+  <!-- t5 -->
+  <text x="30" y="494" class="t red">t5</text>
+  <text x="80" y="494" class="s">put Q1（新位置的</text>
+  <text x="80" y="512" class="s">第一个包），盖戳 2</text>
+  <text x="320" y="494" class="s">执行 decoder.c:229：</text>
+  <text x="320" y="512" class="c">queue-&gt;serial(2) == pkt_serial(1)？</text>
+  <text x="320" y="530" class="c red">不等 → av_packet_unref(P3)，再取</text>
+  <text x="672" y="506" class="v">2</text>
+  <rect x="737" y="486" width="50" height="28" rx="4" fill="#fed7aa"/>
+  <text x="762" y="506" class="v">2</text>
+  <text x="852" y="506" class="v">1</text>
+  <text x="900" y="494" class="s">竞态窗口里溜出来的旧包，在这里被扔掉。</text>
+  <text x="900" y="512" class="s">没有这一行检查，P3 会被送进解码器，</text>
+  <text x="900" y="530" class="s">seek 后先闪一帧旧画面</text>
+
+  <!-- t6 -->
+  <text x="30" y="574" class="t">t6</text>
+  <text x="320" y="574" class="s">get Q1：old=1，新=2，不等（decoder.c:225）</text>
+  <text x="320" y="592" class="c">→ avcodec_flush_buffers</text>
+  <text x="320" y="610" class="s">  清掉 s1 的参考帧；next_pts、finished 归位</text>
+  <text x="672" y="586" class="v">2</text>
+  <text x="762" y="586" class="v">空</text>
+  <rect x="827" y="566" width="50" height="28" rx="4" fill="#fed7aa"/>
+  <text x="852" y="586" class="v">2</text>
+  <text x="900" y="574" class="s">解码器内部的旧状态在这里清掉。</text>
+  <text x="900" y="592" class="s">注意是解码线程自己清的，</text>
+  <text x="900" y="610" class="s">读线程从头到尾没碰解码器</text>
+
+  <!-- t7 -->
+  <text x="30" y="654" class="t">t7</text>
+  <text x="320" y="654" class="s">① == ③ → 送 Q1；下一轮 decoder.c:288</text>
+  <text x="320" y="672" class="s">2 == 2 → receive 收帧，帧打上 serial=2</text>
+  <text x="672" y="666" class="v">2</text>
+  <text x="762" y="666" class="v">2</text>
+  <text x="852" y="666" class="v">2</text>
+  <text x="900" y="654" class="s">三个值重新一致，这一代开始正常工作。</text>
+  <text x="900" y="672" class="s">帧上的 serial 继续往下游传</text>
+
+  <!-- grid lines -->
+  <line x1="70" y1="72" x2="70" y2="694" stroke="#e5e7eb"/>
+  <line x1="310" y1="72" x2="310" y2="694" stroke="#e5e7eb"/>
+  <line x1="627" y1="72" x2="627" y2="694" stroke="#e5e7eb"/>
+  <line x1="717" y1="72" x2="717" y2="694" stroke="#e5e7eb"/>
+  <line x1="807" y1="72" x2="807" y2="694" stroke="#e5e7eb"/>
+  <line x1="892" y1="72" x2="892" y2="694" stroke="#e5e7eb"/>
+  <rect x="20" y="72" width="1160" height="622" fill="none" stroke="#9ca3af"/>
+
+  <!-- other timing -->
+  <rect x="20" y="712" width="1160" height="132" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="36" y="738" class="t">另外两种时序，也由同一套检查兜住</text>
+  <text x="36" y="764">A. flush 时解码线程正在“收帧”阶段，解码器里还缓着 s1 的帧：</text>
+  <text x="56" y="784" class="s">下一轮 decoder.c:288 比较 ① 和 ③：2 ≠ 1，不再从解码器收帧，直接去取包 → 走 t6 的 flush。缓着的 s1 帧随 avcodec_flush_buffers 一起丢掉。</text>
+  <text x="36" y="810">B. 上一个 s1 包被解码器拒收（EAGAIN），挂在 packet_pending 上：</text>
+  <text x="56" y="830" class="s">fetch 优先用这个挂起的包，不调 get，所以 ③ 还是 1；decoder.c:229 发现 2 ≠ 1，把它扔掉，再去 get。</text>
+</svg>

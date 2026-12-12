@@ -58,7 +58,11 @@ int packet_queue_put_nullpacket(PacketQueue *q, AVPacket *pkt, int stream_index)
     return packet_queue_put(q, pkt);
 }
 
-/* packet queue handling */
+
+/**
+ * @brief 初始化队列（初始状态为 abort，需要 packet_queue_start 才能用）
+ * @return 0 = 成功；AVERROR(ENOMEM) = 失败
+ */
 int packet_queue_init(PacketQueue *q)
 {
     memset(q, 0, sizeof(PacketQueue));

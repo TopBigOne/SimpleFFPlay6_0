@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11px;fill:#111827}
+    .big{font-family:Menlo,Consolas,monospace;font-size:16px;font-weight:700}
+    .red{fill:#dc2626}
+    .th{font-weight:600;fill:#ffffff}
+    .n{font-size:15px;font-weight:700;fill:#ffffff}
+  </style>
+  <rect width="1200" height="800" fill="#ffffff"/>
+  <text x="20" y="34" class="h">三个 serial 分别是什么：一个“当前代号”、一个“包上的戳”、一个“解码器手里的代号”</text>
+  <text x="20" y="56" class="s">serial（代号）= 一个只增不减的整数。每清空一次包队列（seek、跳关键帧、看门狗恢复），代号 +1；带着旧代号的数据就是“上一代的”，用到时发现不等就扔掉。</text>
+
+  <!-- read thread -->
+  <rect x="20" y="80" width="250" height="270" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="36" y="106" class="t">读线程 read_thread</text>
+  <text x="36" y="126" class="s">唯一的“写包”方</text>
+  <rect x="36" y="142" width="218" height="58" rx="6" fill="#fff" stroke="#93c5fd"/>
+  <text x="48" y="164" class="c">packet_queue_put()</text>
+  <text x="48" y="184" class="c">盖戳 pkt1.serial = q-&gt;serial</text>
+  <rect x="36" y="214" width="218" height="76" rx="6" fill="#fff" stroke="#fca5a5"/>
+  <text x="48" y="236" class="c">packet_queue_flush()</text>
+  <text x="48" y="256" class="c red">释放全部包，q-&gt;serial++</text>
+  <text x="48" y="274" class="s">seek / 跳关键帧 / 看门狗恢复时</text>
+  <text x="36" y="318" class="s">另外：打开流时 decoder_start →</text>
+  <text x="36" y="336" class="c">packet_queue_start() 也 +1</text>
+
+  <!-- packet queue -->
+  <rect x="320" y="80" width="500" height="270" rx="8" fill="#fffbeb" stroke="#ca8a04"/>
+  <text x="336" y="106" class="t">PacketQueue（包队列，有 mutex 保护）</text>
+  <rect x="336" y="120" width="468" height="62" rx="6" fill="#fff" stroke="#ea580c" stroke-width="2"/>
+  <circle cx="356" cy="151" r="13" fill="#ea580c"/><text x="356" y="156" text-anchor="middle" class="n">1</text>
+  <text x="378" y="146" class="big">q-&gt;serial = 3</text>
+  <text x="378" y="168" class="s">PacketQueue.serial：“现在是第几代”，整个播放器只认这一个值</text>
+
+  <text x="336" y="206" class="s">pkt_list（AVFifo），每个元素是一个 MyAVPacketList：</text>
+  <g>
+    <rect x="336" y="216" width="84" height="54" rx="5" fill="#fff" stroke="#ca8a04"/>
+    <text x="348" y="236" class="c">pkt</text><text x="348" y="258" class="c">serial=3</text>
+    <rect x="428" y="216" width="84" height="54" rx="5" fill="#fff" stroke="#ca8a04"/>
+    <text x="440" y="236" class="c">pkt</text><text x="440" y="258" class="c">serial=3</text>
+    <rect x="520" y="216" width="84" height="54" rx="5" fill="#fff" stroke="#ca8a04"/>
+    <text x="532" y="236" class="c">pkt</text><text x="532" y="258" class="c">serial=3</text>
+    <rect x="612" y="216" width="84" height="54" rx="5" fill="#fff" stroke="#ca8a04"/>
+    <text x="624" y="236" class="c">pkt</text><text x="624" y="258" class="c">serial=3</text>
+  </g>
+  <circle cx="350" cy="296" r="13" fill="#ea580c"/><text x="350" y="301" text-anchor="middle" class="n">2</text>
+  <text x="372" y="292" class="t">MyAVPacketList.serial：包的“出生代号”</text>
+  <text x="372" y="312" class="s">入队那一刻抄一份 q-&gt;serial 盖在包上。flush 会释放全部旧包，</text>
+  <text x="372" y="330" class="s">所以队列里同一时刻只有一代的包。</text>
+
+  <!-- decoder -->
+  <rect x="870" y="80" width="310" height="270" rx="8" fill="#f0fdf4" stroke="#16a34a"/>
+  <text x="886" y="106" class="t">解码线程（Decoder）</text>
+  <text x="886" y="126" class="s">唯一的“取包”方</text>
+  <rect x="886" y="140" width="278" height="62" rx="6" fill="#fff" stroke="#ea580c" stroke-width="2"/>
+  <circle cx="906" cy="171" r="13" fill="#ea580c"/><text x="906" y="176" text-anchor="middle" class="n">3</text>
+  <text x="928" y="166" class="big">d-&gt;pkt_serial = 3</text>
+  <text x="928" y="188" class="s">get 时被覆盖成取出那个包的 ②</text>
+  <rect x="886" y="214" width="278" height="58" rx="6" fill="#fff" stroke="#86efac"/>
+  <text x="898" y="236" class="c">AVCodecContext 内部</text>
+  <text x="898" y="256" class="s">参考帧、B 帧重排缓存、待输出的帧</text>
+  <text x="886" y="296" class="s">pkt_serial 的含义：最近取到的那个包的戳，</text>
+  <text x="886" y="314" class="s">也就是“解码器内部状态属于哪一代”。</text>
+  <text x="886" y="332" class="s">初始值 -1（decoder_init），还没取过包。</text>
+
+  <!-- arrows -->
+  <line x1="254" y1="171" x2="334" y2="226" stroke="#374151" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="254" y1="246" x2="334" y2="166" stroke="#dc2626" stroke-width="1.6" marker-end="url(#arr)"/>
+  <line x1="700" y1="243" x2="884" y2="186" stroke="#374151" stroke-width="1.6" marker-end="url(#ar)"/>
+  <text x="826" y="236" class="c">get</text>
+
+  <!-- table -->
+  <text x="20" y="390" class="t">三者对照（packet_queue.h:11-24，decoder.h:17）</text>
+  <g transform="translate(20,400)">
+    <rect x="0" y="0" width="1160" height="28" fill="#374151"/>
+    <text x="10" y="19" class="th">变量</text>
+    <text x="230" y="19" class="th">回答的问题</text>
+    <text x="470" y="19" class="th">谁写 / 什么时候变</text>
+    <text x="800" y="19" class="th">拿来和谁比</text>
+
+    <rect x="0" y="28" width="1160" height="56" fill="#fff7ed"/>
+    <text x="10" y="52" class="c">① PacketQueue.serial</text>
+    <text x="230" y="52">现在是第几代？</text>
+    <text x="470" y="52" class="s">读线程。flush、start 时 +1</text>
+    <text x="470" y="70" class="s">（packet_queue.c:98, 125）</text>
+    <text x="800" y="52" class="s">所有下游的戳都和它比，</text>
+    <text x="800" y="70" class="s">不等 = 过期</text>
+
+    <rect x="0" y="84" width="1160" height="56" fill="#ffffff"/>
+    <text x="10" y="108" class="c">② MyAVPacketList.serial</text>
+    <text x="230" y="108">这个包是哪一代的？</text>
+    <text x="470" y="108" class="s">读线程。put 时抄 ①，之后不再变</text>
+    <text x="470" y="126" class="s">（packet_queue.c:18）</text>
+    <text x="800" y="108" class="s">不直接比较；get 时原样交给 ③</text>
+    <text x="800" y="126" class="s">（packet_queue.c:149）</text>
+
+    <rect x="0" y="140" width="1160" height="56" fill="#f0fdf4"/>
+    <text x="10" y="164" class="c">③ Decoder.pkt_serial</text>
+    <text x="230" y="164">解码器手里 / 肚子里</text>
+    <text x="230" y="182">的数据是哪一代的？</text>
+    <text x="470" y="164" class="s">解码线程。每次 get 被 ② 覆盖</text>
+    <text x="470" y="182" class="s">（decoder.c:222）</text>
+    <text x="800" y="164" class="s">a. 和自己上一次的值比 → 变了就 flush 解码器</text>
+    <text x="800" y="182" class="s">b. 和 ① 比 → 不等就扔包 / 不收帧</text>
+  </g>
+
+  <!-- analogy -->
+  <rect x="20" y="620" width="1160" height="160" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="36" y="646" class="t">类比：工厂换批次</text>
+  <text x="36" y="672">① 墙上挂的“当前批次号”。换产品（seek）时，工长把传送带上的零件全扔掉，把墙上的号从 3 改成 4。</text>
+  <text x="36" y="696">② 每个零件放上传送带时打的批次钢印，打上就不变。</text>
+  <text x="36" y="720">③ 工人手里正拿着的零件的钢印。工人的机器里还夹着半成品（解码器内部的参考帧），所以 ③ 也代表“机器里是哪一批”。</text>
+  <text x="36" y="744">工人每拿一个零件做两次核对：钢印和上一个不一样 → 先清空机器（avcodec_flush_buffers）；钢印和墙上的号不一样 → 这个零件扔掉。</text>
+  <text x="36" y="768" class="s">工长清不到工人手里和机器里的东西（那是另一个线程的数据），所以只改墙上的号，让工人自己发现。这就是“flush 只 ++，下游自己扔”的原因。</text>
+</svg>

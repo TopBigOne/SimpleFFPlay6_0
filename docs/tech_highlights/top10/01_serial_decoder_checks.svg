@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="860" viewBox="0 0 1200 860">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11px;fill:#111827}
+    .red{fill:#dc2626}
+    .g{fill:#15803d}
+    .lbl{font-size:12px;font-weight:600}
+  </style>
+  <rect width="1200" height="860" fill="#ffffff"/>
+  <text x="20" y="34" class="h">解码线程里的三处 serial 检查（decoder_decode_frame）</text>
+  <text x="20" y="56" class="s">① = q-&gt;serial（当前代号）　② = 包上的戳 MyAVPacketList.serial　③ = d-&gt;pkt_serial（解码器手里的代号）。橙色菱形就是三处检查。</text>
+
+  <!-- start -->
+  <rect x="320" y="76" width="300" height="36" rx="18" fill="#e0e7ff" stroke="#4f46e5"/>
+  <text x="470" y="99" text-anchor="middle" class="c">for (;;) 循环顶部（decoder.c:286）</text>
+
+  <!-- D1 -->
+  <polygon points="470,130 640,172 470,214 300,172" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="470" y="168" text-anchor="middle" class="lbl">检查 A：① == ③ ？</text>
+  <text x="470" y="188" text-anchor="middle" class="c">decoder.c:288</text>
+  <line x1="470" y1="112" x2="470" y2="128" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+
+  <!-- receive -->
+  <line x1="640" y1="172" x2="698" y2="172" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="652" y="164" class="s g">相等</text>
+  <rect x="700" y="150" width="320" height="44" rx="6" fill="#fff" stroke="#16a34a"/>
+  <text x="716" y="176" class="c">receive_frame_from_decoder()</text>
+  <rect x="700" y="204" width="460" height="74" rx="6" fill="#f0fdf4" stroke="#bbf7d0"/>
+  <text x="714" y="224" class="s">收到帧 → return 1。帧的 serial 取 ③，往下游传</text>
+  <text x="714" y="244" class="s">EOF → d-&gt;finished = ③，return 0（“第 ③ 代播完了”）</text>
+  <text x="714" y="264" class="s">EAGAIN → 解码器要更多包，往下走去取包</text>
+
+  <!-- D1 no -->
+  <line x1="470" y1="214" x2="470" y2="342" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="482" y="236" class="s red">不等：解码器里是旧代的数据，</text>
+  <text x="482" y="252" class="s red">不收，直接去取新包</text>
+
+  <!-- fetch container -->
+  <rect x="60" y="290" width="1100" height="365" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 4"/>
+  <text x="76" y="312" class="t">fetch_packet_of_current_serial()　decoder.c:212</text>
+
+  <line x1="740" y1="278" x2="480" y2="342" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="640" y="330" class="s">EAGAIN</text>
+
+  <!-- D2 -->
+  <polygon points="470,344 610,374 470,404 330,374" fill="#fff" stroke="#64748b"/>
+  <text x="470" y="379" text-anchor="middle" class="c">packet_pending ?</text>
+  <line x1="610" y1="374" x2="698" y2="374" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="624" y="366" class="s">是</text>
+  <rect x="700" y="356" width="320" height="38" rx="6" fill="#fff" stroke="#64748b"/>
+  <text x="714" y="380" class="s">用上次被解码器拒收的包，③ 不变</text>
+  <polyline points="1020,375 1120,375 1120,594 642,594" fill="none" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+
+  <line x1="470" y1="404" x2="470" y2="420" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="482" y="416" class="s">否</text>
+  <rect x="300" y="422" width="340" height="44" rx="6" fill="#fff" stroke="#ca8a04"/>
+  <text x="314" y="441" class="c">packet_queue_get(q, pkt, 1, &amp;d-&gt;pkt_serial)</text>
+  <text x="314" y="458" class="s">阻塞取包；③ 被覆盖成这个包的戳 ②</text>
+
+  <!-- D3 -->
+  <line x1="470" y1="466" x2="470" y2="480" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+  <polygon points="470,482 640,516 470,550 300,516" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="470" y="512" text-anchor="middle" class="lbl">检查 B：③ ≠ 取包前的 ③ ？</text>
+  <text x="470" y="530" text-anchor="middle" class="c">decoder.c:225</text>
+  <line x1="640" y1="516" x2="698" y2="516" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="652" y="508" class="s red">变了</text>
+  <rect x="700" y="494" width="400" height="56" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="714" y="515" class="c">reset_decoder_on_serial_change()</text>
+  <text x="714" y="536" class="s">avcodec_flush_buffers；清 finished / next_pts / corrupt_pending</text>
+  <line x1="880" y1="550" x2="880" y2="592" stroke="#374151" stroke-width="1.5"/>
+
+  <line x1="470" y1="550" x2="470" y2="560" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+
+  <!-- D4 -->
+  <polygon points="470,562 640,596 470,630 300,596" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="470" y="592" text-anchor="middle" class="lbl">检查 C：① == ③ ？</text>
+  <text x="470" y="610" text-anchor="middle" class="c">decoder.c:229</text>
+  <line x1="300" y1="596" x2="292" y2="596" stroke="#374151" stroke-width="1.5"/>
+  <rect x="80" y="574" width="212" height="44" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="92" y="593" class="c">av_packet_unref(d-&gt;pkt)</text>
+  <text x="92" y="610" class="s">扔掉旧包，回到 fetch 循环顶</text>
+  <text x="252" y="566" class="s red">不等</text>
+  <polyline points="186,574 186,374 328,374" fill="none" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+
+  <!-- send -->
+  <line x1="470" y1="630" x2="470" y2="680" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="482" y="650" class="s g">相等 → return 0（取到了当前代的包）</text>
+  <rect x="300" y="682" width="340" height="44" rx="6" fill="#fff" stroke="#2563eb"/>
+  <text x="314" y="701" class="c">send_packet_to_decoder()</text>
+  <text x="314" y="718" class="s">字幕走 decode_subtitle_packet()</text>
+  <polyline points="300,704 40,704 40,94 318,94" fill="none" stroke="#374151" stroke-width="1.5" marker-end="url(#ar)"/>
+
+  <!-- legend -->
+  <rect x="20" y="748" width="1160" height="96" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="36" y="772" class="t">三处检查各管一件事</text>
+  <text x="36" y="796">A（① vs ③）：解码器肚子里的帧还要不要收？　B（③ 新 vs ③ 旧）：解码器内部状态要不要清？　C（① vs ③）：手里这个包还要不要送？</text>
+  <text x="36" y="820" class="s">B 只看“包和包之间变没变”，所以 seek 后第一个新包到来时触发一次 flush；A、C 看“和当前代是否一致”，负责挡住竞态窗口里溜出来的旧数据。</text>
+  <text x="36" y="838" class="s">② 本身没有被直接比较：它在 get 时原样变成 ③，比较都发生在 ③ 身上。</text>
+</svg>

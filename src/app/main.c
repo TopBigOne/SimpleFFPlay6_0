@@ -141,6 +141,7 @@ int main(int argc, char **argv)
         create_window_and_renderer();
     }
 
+    // 核心操作
     is = stream_open(player_opts.input.filename, player_opts.input.forced_format);
     if (!is) {
         av_log(NULL, AV_LOG_FATAL, "Failed to initialize VideoState!\n");
