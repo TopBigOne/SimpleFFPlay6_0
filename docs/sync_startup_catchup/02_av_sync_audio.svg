@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="730" viewBox="0 0 1180 730">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .red{fill:#dc2626}
+    .grn{fill:#15803d}
+    .org{fill:#c2410c}
+  </style>
+  <rect width="1180" height="730" fill="#ffffff"/>
+  <text x="20" y="34" class="h">音画同步 ②：音频不是基准时，声音怎么向基准对齐</text>
+
+  <!-- left: synchronize_audio -->
+  <text x="20" y="66" class="t">synchronize_audio()（sync/av_sync.c:93）：每解出一帧音频调用一次</text>
+  <g>
+    <rect x="20" y="80" width="300" height="40" rx="6" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="32" y="104" class="c">diff = audclk − 基准时钟 + lag_accept</text>
+    <text x="332" y="96" class="s">diff &gt; 0：声音比基准快</text>
+    <text x="332" y="112" class="s">lag_accept 只在 -lowlatency 下非 0（见右）</text>
+
+    <rect x="20" y="136" width="300" height="40" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+    <text x="32" y="160" class="c">|diff| ≥ 10s ?</text>
+    <text x="332" y="152" class="s red">是 → 均值清零，不纠正</text>
+    <text x="332" y="168" class="s red">（起播或时间戳跳变的误差）</text>
+
+    <rect x="20" y="192" width="300" height="40" rx="6" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="32" y="216" class="c">cum = diff + coef × cum</text>
+    <text x="332" y="208" class="s">coef = 0.01^(1/20) ≈ 0.794</text>
+    <text x="332" y="224" class="s">20 帧前的差值权重衰减到 1%</text>
+
+    <rect x="20" y="248" width="300" height="40" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+    <text x="32" y="272" class="c">统计次数 &lt; 20 ?</text>
+    <text x="332" y="272" class="s red">是 → 只统计，不纠正</text>
+
+    <rect x="20" y="304" width="300" height="56" rx="6" fill="#e0f2fe" stroke="#0284c7"/>
+    <text x="32" y="326" class="c">avg = cum × (1 − coef)</text>
+    <text x="32" y="346" class="c">|avg| ≥ diff_threshold ?</text>
+    <text x="332" y="320" class="s">diff_threshold = 一个 SDL 硬件缓冲的时长</text>
+    <text x="332" y="336" class="s">44.1kHz 默认 2048 样本 ≈ 46ms</text>
+    <text x="332" y="352" class="s">-lowlatency 512 样本 ≈ 12ms</text>
+
+    <rect x="20" y="376" width="300" height="56" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+    <text x="32" y="398" class="c">wanted = nb + diff × 采样率</text>
+    <text x="32" y="418" class="c">clip 到 [90%, 110%] × nb</text>
+    <text x="332" y="392" class="s grn">是 → 让重采样多 / 少输出采样（变速）</text>
+    <text x="332" y="408" class="s">例：AAC 每帧 1024 样本 → 922 ~ 1126</text>
+    <text x="332" y="424" class="s">纠正量用本帧 diff，avg 只用来判断要不要纠正</text>
+  </g>
+  <g stroke="#374151" stroke-width="1.2">
+    <line x1="170" y1="120" x2="170" y2="134" marker-end="url(#arr)"/>
+    <line x1="170" y1="176" x2="170" y2="190" marker-end="url(#arr)"/>
+    <line x1="170" y1="232" x2="170" y2="246" marker-end="url(#arr)"/>
+    <line x1="170" y1="288" x2="170" y2="302" marker-end="url(#arr)"/>
+    <line x1="170" y1="360" x2="170" y2="374" marker-end="url(#arr)"/>
+  </g>
+  <rect x="20" y="452" width="540" height="64" rx="8" fill="#f9fafb" stroke="#9ca3af"/>
+  <text x="34" y="476" class="s">最多快 / 慢 10%：音频每播 1 秒最多修正 100ms，听感上是轻微变速而不是跳音。</text>
+  <text x="34" y="496" class="s">默认以音频为基准，这一步不执行；-sync video / ext / -lowlatency 时才生效。</text>
+
+  <!-- right: lowlatency -->
+  <rect x="580" y="50" width="580" height="466" rx="10" fill="#fdf2f8" stroke="#db2777"/>
+  <text x="596" y="76" class="t">-lowlatency：audio_frame_too_late()（audio/audio_output.c:25）</text>
+  <text x="596" y="96" class="s">behind = 画面播到的位置 − 这帧声音的结束位置（声音落后画面多少）</text>
+
+  <rect x="620" y="120" width="64" height="44" fill="#dcfce7" stroke="#15803d"/>
+  <rect x="684" y="120" width="160" height="44" fill="#fef9c3" stroke="#ca8a04"/>
+  <rect x="844" y="120" width="176" height="44" fill="#ffedd5" stroke="#c2410c"/>
+  <rect x="1020" y="120" width="120" height="44" fill="#fee2e2" stroke="#dc2626"/>
+  <line x1="612" y1="174" x2="1146" y2="174" stroke="#374151" stroke-width="1.5"/>
+  <text x="614" y="192" class="c">0</text>
+  <text x="670" y="192" class="c">80ms</text>
+  <text x="790" y="192" class="c">80 + lag_accept</text>
+  <text x="1002" y="192" class="c red">500ms</text>
+  <text x="632" y="147" class="s grn">正常</text>
+  <text x="706" y="147" class="s">已接受的滞后内</text>
+  <text x="860" y="147" class="s org">稳定晚到，放宽</text>
+  <text x="1044" y="147" class="s red">积压，丢帧</text>
+
+  <text x="596" y="222" class="t grn">&lt; 80ms：正常播</text>
+  <text x="596" y="240" class="s">每帧把 lag_accept 收回 1ms，源变好后音画重新对齐。</text>
+  <text x="596" y="266" class="t" fill="#a16207">80ms ~ 80 + lag_accept：正常播</text>
+  <text x="596" y="284" class="s">落后量在已经接受的滞后之内。</text>
+  <text x="596" y="310" class="t org">… ~ 500ms：lag_accept = behind − 80ms + 20ms，继续播</text>
+  <text x="596" y="328" class="s">典型原因：MPEG-TS 把多个 AAC 帧攒成一个 PES 一起发，音频固定晚约 200ms。</text>
+  <text x="596" y="346" class="s">逐帧丢会断音，所以接受这个滞后；它也加进 synchronize_audio 的 diff，</text>
+  <text x="596" y="364" class="s">±10% 补偿的目标随之变成"晚 lag_accept 播"。</text>
+  <text x="596" y="390" class="t red">&gt; 500ms：丢掉这帧</text>
+  <text x="596" y="408" class="s">卡顿后涌入的积压，±10% 追太慢（500ms 要 5 秒），直接丢帧追上视频。</text>
+
+  <text x="596" y="444" class="s">取舍：安防场景画面实时优先，宁可音画有一点偏差，也不要断音或声音一直落后。</text>
+  <text x="596" y="464" class="s">阈值常量：LIVE_AUDIO_DROP_THRESHOLD = 0.08，LIVE_AUDIO_MAX_LAG = 0.5</text>
+  <text x="596" y="484" class="s">（audio_output.c:14-16）</text>
+
+  <!-- bottom: start alignment -->
+  <rect x="20" y="536" width="1140" height="180" rx="10" fill="#f0fdf4" stroke="#15803d"/>
+  <text x="36" y="562" class="t">-lowlatency：开始出声时对齐视频的截止时间 —— audio_frame_too_early()（audio_output.c:73）</text>
+  <text x="36" y="586" class="s">问题：视频要等到 render_time = pts + base + target 才显示，音频若解出就播，会比画面超前约 target。</text>
+  <text x="36" y="606" class="s">做法（借鉴 WebRTC"谁快就给谁加延迟"）：音频用同一个截止时间。</text>
+  <text x="36" y="632" class="c">if (!audio_out.running &amp;&amp; render_time(af-&gt;pts) &gt; now + 2 × 硬件缓冲时长)</text>
+  <text x="36" y="650" class="c">    这次回调输出静音，帧留在队列里（waits++）</text>
+  <text x="36" y="676" class="s">只在"开始出声"时判断：起播、断音恢复、serial 变化（跳关键帧 / 重连）、时间戳跳 &gt; 20ms。</text>
+  <text x="36" y="696" class="s">连续播放中绝不插静音，否则 target 的小幅波动会让声音一段一段的；播放中的偏差交给 ±10% 采样补偿（同 NetEq：靠变速，不靠插静音）。</text>
+  <text x="640" y="650" class="s">"2 × 硬件缓冲"：写进 SDL 的数据要过约两个缓冲才真正响</text>
+</svg>

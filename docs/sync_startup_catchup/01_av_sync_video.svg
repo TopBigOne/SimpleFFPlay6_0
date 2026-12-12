@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="790" viewBox="0 0 1180 790">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .red{fill:#dc2626}
+    .grn{fill:#15803d}
+    .pur{fill:#7c3aed}
+  </style>
+  <rect width="1180" height="790" fill="#ffffff"/>
+  <text x="20" y="34" class="h">音画同步 ①：以音频为基准时，画面怎么向声音对齐</text>
+
+  <!-- A: diff axis -->
+  <text x="20" y="68" class="t">每次换帧前算 diff = 视频时钟 − 音频时钟（画面播到哪 − 声音播到哪），按阈值分三种情况（例：25fps，阈值 40ms）</text>
+
+  <rect x="230" y="96" width="264" height="44" fill="#fee2e2" stroke="#dc2626"/>
+  <rect x="494" y="96" width="192" height="44" fill="#dcfce7" stroke="#15803d"/>
+  <rect x="686" y="96" width="264" height="44" fill="#ede9fe" stroke="#7c3aed"/>
+  <text x="300" y="123" class="t red">视频落后（画慢了）</text>
+  <text x="540" y="123" class="t grn">阈值内，不纠正</text>
+  <text x="756" y="123" class="t pur">视频超前（画快了）</text>
+
+  <line x1="220" y1="150" x2="962" y2="150" stroke="#374151" stroke-width="1.5"/>
+  <g stroke="#374151">
+    <line x1="230" y1="145" x2="230" y2="155"/>
+    <line x1="350" y1="145" x2="350" y2="155"/>
+    <line x1="494" y1="140" x2="494" y2="160" stroke-width="2"/>
+    <line x1="590" y1="145" x2="590" y2="155"/>
+    <line x1="686" y1="140" x2="686" y2="160" stroke-width="2"/>
+    <line x1="830" y1="145" x2="830" y2="155"/>
+    <line x1="950" y1="145" x2="950" y2="155"/>
+  </g>
+  <text x="214" y="174" class="c">-150ms</text>
+  <text x="334" y="174" class="c">-100</text>
+  <text x="472" y="174" class="c red">-40ms</text>
+  <text x="586" y="174" class="c">0</text>
+  <text x="668" y="174" class="c pur">+40ms</text>
+  <text x="818" y="174" class="c">+100</text>
+  <text x="934" y="174" class="c">+150ms</text>
+  <text x="970" y="154" class="s">diff</text>
+
+  <text x="230" y="204" class="c">delay = max(0, delay + diff)</text>
+  <text x="230" y="224" class="s">下一帧不等，马上显示 → 视频追音频</text>
+  <text x="230" y="242" class="s">还追不上 → 被"晚丢"跳过（见左下）</text>
+
+  <text x="500" y="204" class="c">delay = 帧时长 = 40ms</text>
+  <text x="500" y="224" class="s">按原节奏播放</text>
+
+  <text x="700" y="204" class="c">帧时长 ≤ 100ms：delay = 2 × delay</text>
+  <text x="700" y="222" class="c">帧时长 &gt; 100ms：delay = delay + diff</text>
+  <text x="700" y="242" class="s">上一帧多停一会 → 视频等音频</text>
+
+  <text x="20" y="278" class="s">不纠正的情况：以视频为基准时（-sync video / -lowlatency）；diff 算不出来（刚起播或刚 seek）；|diff| 超过 10s（TS）/ 1 小时（其他），视为时间戳跳变。代码：sync/av_sync.c:60</text>
+  <text x="20" y="296" class="s">delay = 当前画面还要在屏幕上停多久（正常 = 帧时长）。当前时间 ≥ 当前画面开始显示的时刻（frame_timer）+ delay 时，才换下一帧。</text>
+
+  <!-- B: threshold chart -->
+  <line x1="20" y1="316" x2="1160" y2="316" stroke="#e5e7eb"/>
+  <text x="20" y="346" class="t">阈值随帧率变：sync_threshold = clip(帧时长, 40ms, 100ms)</text>
+  <line x1="70" y1="600" x2="530" y2="600" stroke="#374151"/>
+  <line x1="70" y1="600" x2="70" y2="390" stroke="#374151"/>
+  <line x1="70" y1="536" x2="520" y2="536" stroke="#e5e7eb" stroke-dasharray="4 3"/>
+  <line x1="70" y1="440" x2="520" y2="440" stroke="#e5e7eb" stroke-dasharray="4 3"/>
+  <polyline points="70,536 142,536 250,440 520,440" fill="none" stroke="#db2777" stroke-width="3"/>
+  <text x="36" y="540" class="c">40</text>
+  <text x="30" y="444" class="c">100</text>
+  <text x="22" y="404" class="s">阈值 ms</text>
+  <text x="66" y="618" class="c">0</text>
+  <text x="134" y="618" class="c">40</text>
+  <text x="240" y="618" class="c">100</text>
+  <text x="420" y="618" class="c">200</text>
+  <text x="440" y="636" class="s">帧时长 ms</text>
+  <g fill="#db2777">
+    <circle cx="100" cy="536" r="5"/>
+    <circle cx="142" cy="536" r="5"/>
+    <circle cx="250" cy="440" r="5"/>
+    <circle cx="430" cy="440" r="5"/>
+  </g>
+  <text x="84" y="562" class="s">60fps</text>
+  <text x="128" y="520" class="s">25fps → 40ms</text>
+  <text x="222" y="428" class="s">10fps → 100ms</text>
+  <text x="404" y="428" class="s">5fps → 100ms</text>
+  <text x="290" y="510" class="s">60fps 帧时长只有 16.7ms，</text>
+  <text x="290" y="526" class="s">阈值仍取下限 40ms（约 2.4 帧）</text>
+
+  <!-- D: drops -->
+  <rect x="20" y="660" width="540" height="116" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="34" y="684" class="t red">视频落后时还有两道丢帧</text>
+  <text x="34" y="702" class="s">-framedrop 默认 -1：以音频或外部时钟为基准时开启；以视频为基准时关闭</text>
+  <text x="34" y="724" class="c">早丢 video_decoder_thread.c:165</text>
+  <text x="34" y="740" class="s">  帧解出来时声音已经播过它的时间点，且后面还有包 → 直接扔掉</text>
+  <text x="34" y="760" class="c">晚丢 video_refresh.c:157</text>
+  <text x="300" y="760" class="s">这帧该显示的时段已经过完 → 跳过</text>
+
+  <!-- C: who waits -->
+  <rect x="600" y="330" width="560" height="446" rx="10" fill="#f9fafb" stroke="#9ca3af"/>
+  <text x="616" y="356" class="t">基准（主时钟）这一路照常播，另一路向它对齐</text>
+
+  <rect x="616" y="370" width="528" height="86" rx="6" fill="#dcfce7" stroke="#15803d"/>
+  <text x="628" y="392" class="t grn">默认（-sync audio）：以音频为基准</text>
+  <text x="628" y="412" class="s">声卡按自己的节奏回调要数据，音频从不等待、不调整。</text>
+  <text x="628" y="430" class="s">画面按本图上方的三种情况向声音对齐。</text>
+  <text x="628" y="448" class="s">没有音频流时退化为外部时钟。</text>
+
+  <rect x="616" y="466" width="528" height="70" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+  <text x="628" y="488" class="t pur">-sync video：以视频为基准</text>
+  <text x="628" y="508" class="s">视频按两帧 pts 差正常播，不纠正；</text>
+  <text x="628" y="526" class="s">声音增减采样（每帧最多 ±10%）向画面对齐 → 见图 02。</text>
+
+  <rect x="616" y="546" width="528" height="86" rx="6" fill="#e0f2fe" stroke="#0284c7"/>
+  <text x="628" y="568" class="t" fill="#0369a1">-sync ext：以外部时钟（系统时间计时器）为基准</text>
+  <text x="628" y="588" class="s">画面按本图上方规则、声音按图 02 规则，都向外部时钟对齐。</text>
+  <text x="628" y="606" class="s">rtsp / rtp / udp 等实时流：外部时钟按包队列长短调速</text>
+  <text x="628" y="624" class="s">（任一队列 ≤ 2 包减速，两路都 &gt; 10 包加速，范围 0.9 ~ 1.01 倍）。</text>
+
+  <rect x="616" y="642" width="528" height="122" rx="6" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+  <text x="628" y="664" class="t" fill="#be185d">-lowlatency：强制以视频为基准（stream.c:396）</text>
+  <text x="628" y="684" class="s">画面不用本图上方的规则，改为每帧到截止时间就显示：</text>
+  <text x="628" y="702" class="c">  render_time = pts + base + target</text>
+  <text x="628" y="722" class="s">（截止时间还算不出来时，才退回本图上方的规则）</text>
+  <text x="628" y="740" class="s">声音向画面对齐：开始出声时对齐同一截止时间，播放中 ±10% 补偿，</text>
+  <text x="628" y="756" class="s">落后 &gt; 500ms 直接丢帧 → 见图 02。</text>
+</svg>

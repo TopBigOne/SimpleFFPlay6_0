@@ -102,6 +102,7 @@ ffplay 原有选项全部保留（`-h` 查看）。新增的选项：
 | 文档 | 内容 | 适合 |
 |---|---|---|
 | [docs/pipeline/README.md](docs/pipeline/README.md) | 7 张图解：PacketQueue、Decoder、FrameQueue 在线程间怎么接力，serial 代号如何让 seek 后的旧数据逐层作废，三个时钟与 video_refresh 的音画同步 | **基础**：看不懂 ffplay 骨架时先读 |
+| [docs/sync_startup_catchup/README.md](docs/sync_startup_catchup/README.md) | 4 张图解三个问题：音画差多少才纠正、谁等谁；起播攒多少才播（答案：没有起播水位）；卡顿后数据涌入怎么追帧。每个问题都对比默认模式和 `-lowlatency` | 想快速搞清同步 / 起播 / 追帧的具体数值 |
 | [docs/live_streaming_tuning.md](docs/live_streaming_tuning.md) | 原版 ffplay 的调优常量逐个解释：延迟藏在哪、卡顿时谁等谁、外部时钟怎么追帧；不改代码时直播能调哪些参数 | **先读这篇**，理解原版 ffplay 为什么不适合直播 |
 | [docs/live_reference_ijkplayer_webrtc.md](docs/live_reference_ijkplayer_webrtc.md) | ijkplayer、WebRTC、ExoPlayer 分别怎么做抗卡顿、追帧、重连，以及移植到本项目的分阶段方案 | 想了解方案从哪来、为什么这样选 |
 | [docs/live_catchup_algorithm.md](docs/live_catchup_algorithm.md) | `-lowlatency` 追帧算法：base 与抖动估计、按截止时刻显示 / 丢帧、跳关键帧兜底、音频怎么跟上、丢包不花屏；附实测数据 | 改追帧逻辑前必读 |

@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="900" viewBox="0 0 1180 900">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .red{fill:#dc2626}
+    .grn{fill:#15803d}
+    .org{fill:#c2410c}
+    .pnk{fill:#be185d}
+  </style>
+  <rect width="1180" height="900" fill="#ffffff"/>
+  <text x="20" y="34" class="h">卡顿后数据涌入：-lowlatency 按截止时间丢帧追上，默认模式不追</text>
+
+  <!-- left plot: lowlatency deadline -->
+  <text x="20" y="64" class="t">-lowlatency：一次 0.9s 卡顿（示意：每 0.2s 一帧，base = 100ms，target = 100ms）</text>
+
+  <rect x="305" y="150" width="162" height="300" fill="#f3f4f6"/>
+  <text x="318" y="400" class="s">网络卡顿约 0.9s</text>
+  <text x="318" y="416" class="s">没有包到达</text>
+  <text x="318" y="432" class="s">画面停在 pts 1.0</text>
+
+  <line x1="80" y1="450" x2="640" y2="450" stroke="#374151"/>
+  <line x1="80" y1="450" x2="80" y2="140" stroke="#374151"/>
+  <text x="76" y="468" class="c">0</text>
+  <text x="256" y="468" class="c">1</text>
+  <text x="436" y="468" class="c">2</text>
+  <text x="616" y="468" class="c">3</text>
+  <text x="520" y="486" class="s">本机时间 t（s）</text>
+  <text x="62" y="444" class="c">0</text>
+  <text x="62" y="344" class="c">1</text>
+  <text x="62" y="244" class="c">2</text>
+  <text x="24" y="150" class="s">pts（s）</text>
+
+  <line x1="98" y1="440" x2="602" y2="160" stroke="#9ca3af" stroke-dasharray="5 4"/>
+  <line x1="116" y1="440" x2="620" y2="160" stroke="#db2777" stroke-width="2.5"/>
+  <text x="96" y="160" class="s">灰虚线：最顺利到达 t = pts + base</text>
+  <text x="96" y="178" class="s pnk">粉实线：截止线 render_time = pts + base + target</text>
+  <text x="96" y="196" class="s">截止线左边到达的帧等着，右边的已过期</text>
+
+  <g fill="#15803d">
+    <circle cx="98" cy="440" r="5"/>
+    <circle cx="134" cy="420" r="5"/>
+    <circle cx="170" cy="400" r="5"/>
+    <circle cx="206" cy="380" r="5"/>
+    <circle cx="242" cy="360" r="5"/>
+    <circle cx="278" cy="340" r="5"/>
+    <circle cx="467" cy="240" r="5"/>
+    <circle cx="494" cy="220" r="5"/>
+    <circle cx="530" cy="200" r="5"/>
+    <circle cx="566" cy="180" r="5"/>
+    <circle cx="602" cy="160" r="5"/>
+  </g>
+  <circle cx="467" cy="260" r="5" fill="#f97316"/>
+  <g stroke="#dc2626" stroke-width="2.5">
+    <line x1="461" y1="314" x2="473" y2="326"/><line x1="473" y1="314" x2="461" y2="326"/>
+    <line x1="461" y1="294" x2="473" y2="306"/><line x1="473" y1="294" x2="461" y2="306"/>
+    <line x1="461" y1="274" x2="473" y2="286"/><line x1="473" y1="274" x2="461" y2="286"/>
+  </g>
+  <text x="482" y="304" class="s red">pts 1.2 ~ 1.6 丢 ×3</text>
+  <text x="482" y="264" class="s org">pts 1.8 迟到仍显示</text>
+  <text x="482" y="244" class="s grn">pts 2.0 按时，追上</text>
+  <text x="455" y="228" class="s" text-anchor="end">t ≈ 2.15s 积压的 5 帧同时到 ↘</text>
+
+  <g transform="translate(92,500)">
+    <circle cx="6" cy="0" r="5" fill="#15803d"/><text x="18" y="4" class="s">按时：等到截止时间显示</text>
+    <circle cx="186" cy="0" r="5" fill="#f97316"/><text x="198" y="4" class="s">迟到：下一帧未到时刻 → 仍显示</text>
+    <line x1="384" y1="-6" x2="396" y2="6" stroke="#dc2626" stroke-width="2.5"/><line x1="396" y1="-6" x2="384" y2="6" stroke="#dc2626" stroke-width="2.5"/>
+    <text x="404" y="4" class="s">丢：下一帧也已过期</text>
+  </g>
+  <text x="20" y="530" class="s">base 不会被卡顿带偏：它取 2 秒窗口内 (到达 − pts) 的最小值，涌入的包这个值偏大，不影响最小值。截止线保持不动，积压帧自然判为过期。</text>
+
+  <!-- right plot: default vs lowlatency -->
+  <rect x="680" y="50" width="480" height="460" rx="10" fill="#f9fafb" stroke="#9ca3af"/>
+  <text x="696" y="76" class="t">屏幕上显示的 pts 随时间（同一次卡顿）</text>
+
+  <line x1="720" y1="430" x2="1120" y2="430" stroke="#374151"/>
+  <line x1="720" y1="430" x2="720" y2="160" stroke="#374151"/>
+  <text x="1060" y="448" class="s">时间 →</text>
+  <text x="694" y="170" class="s">pts</text>
+  <rect x="876" y="160" width="124" height="270" fill="#f3f4f6"/>
+  <text x="890" y="420" class="s">卡顿</text>
+
+  <line x1="746" y1="430" x2="1110" y2="178" stroke="#9ca3af" stroke-width="2" stroke-dasharray="6 4"/>
+  <polyline points="746,430 876,340 1000,340 1110,264" fill="none" stroke="#2563eb" stroke-width="3"/>
+  <polyline points="746,430 876,340 1000,340 1000,268 1110,178" fill="none" stroke="#db2777" stroke-width="3"/>
+  <line x1="1118" y1="182" x2="1118" y2="260" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="1010" y="364" class="s" fill="#1d4ed8">默认：落后 ≈ 0.9s</text>
+  <text x="1010" y="380" class="s" fill="#1d4ed8">并一直保持</text>
+  <text x="870" y="196" class="s pnk">-lowlatency：跳过积压帧，</text>
+  <text x="870" y="212" class="s pnk">回到实时线</text>
+  <text x="770" y="300" class="s">灰虚线 = 实时线（直播源此刻）</text>
+
+  <text x="696" y="466" class="s">默认（以音频为基准）：积压的数据按原速依次播完，卡多久延迟就永久加多久。</text>
+  <text x="696" y="484" class="s">唯一的追赶是 -sync ext 下外部时钟最多 1.01 倍速：追 1s 要约 100s。</text>
+  <text x="696" y="502" class="s">默认的丢帧只为让视频跟上音频，不缩短和直播源之间的延迟。</text>
+
+  <!-- bottom: layers -->
+  <line x1="20" y1="548" x2="1160" y2="548" stroke="#e5e7eb"/>
+  <text x="20" y="576" class="t">-lowlatency 的三个追帧机制：积压 &lt; 600ms 靠①，≥ 600ms 靠②，声音单独靠③（积压 = 新到数据比屏幕画面超前多少）</text>
+
+  <line x1="60" y1="612" x2="1140" y2="612" stroke="#374151" stroke-width="1.5"/>
+  <line x1="60" y1="604" x2="60" y2="620" stroke="#374151"/>
+  <line x1="720" y1="600" x2="720" y2="624" stroke="#dc2626" stroke-width="2"/>
+  <text x="56" y="600" class="c">0</text>
+  <text x="640" y="600" class="c red">2 × latency_max = 600ms</text>
+  <text x="1080" y="600" class="s">积压 →</text>
+
+  <rect x="60" y="630" width="1080" height="64" rx="6" fill="#fce7f3" stroke="#db2777"/>
+  <text x="74" y="652" class="t pnk">机制① 丢过期帧（主线程，video_refresh.c:108）</text>
+  <text x="74" y="672" class="s">每帧有截止时间 render_time。当前时间已到下一帧的截止时间 → 丢当前帧，再看下一帧；直到下一帧还没到时间，显示当前帧。</text>
+  <text x="74" y="688" class="s">追赶速度 = 解码速度：P 帧依赖前面的帧，不能跳过不解，只能解完再丢。解码比实时快多少，就追得多快。</text>
+
+  <rect x="720" y="704" width="420" height="96" rx="6" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="734" y="726" class="t red">机制② 跳到新关键帧（读线程）</text>
+  <text x="734" y="746" class="s">新关键帧比屏幕画面超前 &gt; 600ms（read_thread.c:70）</text>
+  <text x="734" y="764" class="s">→ 清空音 / 视 / 字幕三个包队列（serial + 1，旧帧作废），</text>
+  <text x="734" y="782" class="s">  从这个关键帧开始；GOP 越短，跳得越及时。</text>
+
+  <rect x="60" y="704" width="640" height="96" rx="6" fill="#ffedd5" stroke="#c2410c"/>
+  <text x="74" y="726" class="t org">机制③ 丢过期声音（音频回调，audio_output.c:25）</text>
+  <text x="74" y="746" class="s">音频落后视频 &gt; 500ms → 丢音频帧；80 ~ 500ms 的稳定滞后则接受，不丢（见图 02）。</text>
+  <text x="74" y="764" class="s">跳关键帧后 serial 变化，音频当作"重新开始出声"，再次对齐截止时间。</text>
+  <text x="74" y="782" class="s">丢帧和不连续处用 audio_smooth 做交叉淡化，避免爆音。</text>
+
+  <rect x="60" y="812" width="1080" height="76" rx="6" fill="#f9fafb" stroke="#9ca3af"/>
+  <text x="74" y="834" class="t">不触发 / 防误判</text>
+  <text x="74" y="854" class="s">• 画面因丢包花屏、正在冻结等关键帧时，不触发机制②（read_thread.c:62）：落后是冻结造成的，关键帧一到按截止时间显示自然回到实时。</text>
+  <text x="74" y="872" class="s">• target 不会被一次卡顿顶满：前 30 帧后单帧偏差限制在 ±3.5σ；变大立即生效，变小每秒最多 100ms。读包 4s 没数据则当断线重连，并重建延迟估计。</text>
+</svg>

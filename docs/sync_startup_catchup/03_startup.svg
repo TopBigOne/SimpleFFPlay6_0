@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="780" viewBox="0 0 1180 780">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#1f2937}
+    .h{font-size:20px;font-weight:700}
+    .t{font-size:14px;font-weight:600}
+    .s{font-size:11.5px;fill:#4b5563}
+    .b{font-size:11.5px;fill:#111827}
+    .c{font-family:Menlo,Consolas,monospace;font-size:11.5px;fill:#111827}
+    .red{fill:#dc2626}
+    .grn{fill:#15803d}
+  </style>
+  <rect width="1180" height="780" fill="#ffffff"/>
+  <text x="20" y="34" class="h">起播：没有"攒够 N 帧 / N 毫秒再播"的水位，时间花在前面几步</text>
+
+  <!-- A: timeline -->
+  <text x="20" y="66" class="t">从打开 URL 到第一帧上屏（方块宽度只示意顺序和相对大小，不按比例）</text>
+
+  <text x="20" y="112" class="t">默认</text>
+  <text x="20" y="130" class="s">原版 ffplay</text>
+  <rect x="120" y="90" width="130" height="56" fill="#f3f4f6" stroke="#6b7280"/>
+  <text x="130" y="113" class="b">建连</text>
+  <text x="130" y="132" class="s">DNS / TCP / 握手</text>
+  <rect x="250" y="90" width="360" height="56" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="260" y="113" class="b">探测 avformat_find_stream_info</text>
+  <text x="260" y="132" class="s">上限 analyzeduration 5s / probesize 5MB，参数齐了提前结束</text>
+  <rect x="610" y="90" width="220" height="56" fill="#ffedd5" stroke="#c2410c"/>
+  <text x="620" y="113" class="b">等首个关键帧</text>
+  <text x="620" y="132" class="s">0 ~ 1 个 GOP（GOP 2s 最坏 2s）</text>
+  <rect x="830" y="90" width="200" height="56" fill="#ede9fe" stroke="#7c3aed"/>
+  <text x="840" y="113" class="b">解码出第一帧</text>
+  <text x="840" y="132" class="s">有 B 帧时要多攒几帧重排</text>
+  <rect x="1030" y="90" width="130" height="56" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="1040" y="113" class="b grn">立即显示</text>
+  <text x="1040" y="132" class="s">不等缓冲</text>
+
+  <text x="20" y="196" class="t" fill="#be185d">-lowlatency</text>
+  <text x="20" y="214" class="s">本工程</text>
+  <rect x="120" y="174" width="130" height="56" fill="#f3f4f6" stroke="#6b7280"/>
+  <text x="130" y="197" class="b">建连</text>
+  <text x="130" y="216" class="s">失败自动重试</text>
+  <rect x="250" y="174" width="170" height="56" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="260" y="197" class="b">探测（缩短）</text>
+  <text x="260" y="216" class="s">nobuffer + 最多 1s</text>
+  <rect x="420" y="174" width="220" height="56" fill="#ffedd5" stroke="#c2410c"/>
+  <text x="430" y="197" class="b">等首个关键帧</text>
+  <text x="430" y="216" class="s">坏帧丢弃，不显示花屏</text>
+  <rect x="640" y="174" width="130" height="56" fill="#ede9fe" stroke="#7c3aed"/>
+  <text x="650" y="197" class="b">解码</text>
+  <text x="650" y="216" class="s">LOW_DELAY 不攒帧</text>
+  <rect x="770" y="174" width="250" height="56" fill="#fce7f3" stroke="#db2777"/>
+  <text x="780" y="197" class="c">等到 pts + base + target</text>
+  <text x="780" y="216" class="s">target 起步 30ms，按抖动自适应</text>
+  <rect x="1020" y="174" width="140" height="56" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="1030" y="197" class="b grn">显示</text>
+  <text x="1030" y="216" class="s">音频对齐同一时刻</text>
+
+  <text x="20" y="262" class="s">默认模式第一帧为什么"立即显示"：frame_timer 初值为 0，第一轮 now ≥ frame_timer + delay 必然成立；音频时钟还是 NAN，compute_target_delay 不纠正。音频设备打开后马上开始回调，帧队列里有帧就播。</text>
+  <text x="20" y="280" class="s">所以默认模式下"秒开"取决于探测和等关键帧，不取决于缓存；-lowlatency 额外引入的只有 target（30 ~ 300ms）这一段有意的抖动缓冲。</text>
+
+  <!-- C: packet queue watermarks -->
+  <line x1="20" y1="300" x2="1160" y2="300" stroke="#e5e7eb"/>
+  <rect x="20" y="316" width="560" height="450" rx="10" fill="#f9fafb" stroke="#9ca3af"/>
+  <text x="36" y="342" class="t">ffplay_common.h 里的缓冲常量是"停止读包"的上限，不是起播门槛</text>
+
+  <rect x="40" y="370" width="500" height="36" fill="#e0f2fe" stroke="#0284c7"/>
+  <rect x="40" y="370" width="8" height="36" fill="#15803d"/>
+  <text x="56" y="393" class="s">包队列（每路一个：音频 / 视频 / 字幕）</text>
+  <line x1="44" y1="406" x2="44" y2="436" stroke="#15803d" stroke-width="2"/>
+  <text x="36" y="452" class="s grn">有 1 帧解出 → 起播</text>
+  <line x1="300" y1="360" x2="300" y2="416" stroke="#dc2626" stroke-width="2"/>
+  <line x1="470" y1="360" x2="470" y2="416" stroke="#dc2626" stroke-width="2"/>
+  <text x="226" y="436" class="s red">每路 &gt; 25 包且 &gt; 1 秒</text>
+  <text x="418" y="436" class="s red">合计 &gt; 15MB</text>
+  <text x="250" y="452" class="s red">任一满足 → 读线程停读，等 10ms 或被唤醒</text>
+
+  <text x="36" y="486" class="c">MIN_FRAMES 25        stream_has_enough_packets()</text>
+  <text x="36" y="504" class="c">MAX_QUEUE_SIZE 15MB  packet_queues_are_full()</text>
+  <text x="36" y="522" class="s">（demux/read_thread.c:24、205）</text>
+
+  <text x="36" y="554" class="t">infinite_buffer：不设上限，有多少读多少</text>
+  <text x="36" y="574" class="s">• 自动打开：is_realtime() 认定的实时流 —— 格式为 rtp / rtsp / sdp，</text>
+  <text x="36" y="592" class="s">  或 URL 以 rtp: / udp: 开头（demux/input_open.c:21）</text>
+  <text x="36" y="610" class="s">• RTMP、HTTP-FLV、HLS 不算实时流：上限照常生效，读满就停，</text>
+  <text x="36" y="628" class="s">  数据堆在 socket / 服务器端，延迟会悄悄变大</text>
+  <text x="36" y="646" class="s">• -lowlatency 强制打开（input_open.c:306）</text>
+
+  <text x="36" y="680" class="t">帧队列（解码后）也只是容量上限</text>
+  <text x="36" y="700" class="c">VIDEO_PICTURE_QUEUE_SIZE 3   SAMPLE_QUEUE_SIZE 9</text>
+  <text x="36" y="718" class="s">写满时解码线程阻塞，积压就留在包队列里</text>
+  <text x="36" y="736" class="s">（pipeline/frame_queue.h:13-15）</text>
+
+  <!-- D: target adapt -->
+  <rect x="600" y="316" width="560" height="450" rx="10" fill="#fdf2f8" stroke="#db2777"/>
+  <text x="616" y="342" class="t">-lowlatency 的 target：自适应的抖动缓冲（live/live_latency.c）</text>
+  <text x="616" y="366" class="c">base   = 最近约 2s 内 (到达时刻 − pts) 的最小值</text>
+  <text x="616" y="384" class="c">e      = 解码完成时刻 − pts − base</text>
+  <text x="616" y="402" class="c">target = mean(e) + 2.33σ + 5ms，夹在 [30, 300]ms</text>
+  <text x="616" y="422" class="s">base 是"最顺利的包"的固定延迟；e 是每帧比最顺利情况晚多少（抖动 + 排队 + 解码）。</text>
+
+  <line x1="660" y1="700" x2="1140" y2="700" stroke="#374151"/>
+  <line x1="660" y1="700" x2="660" y2="450" stroke="#374151"/>
+  <line x1="660" y1="460" x2="1140" y2="460" stroke="#dc2626" stroke-dasharray="5 4"/>
+  <line x1="660" y1="676" x2="1140" y2="676" stroke="#15803d" stroke-dasharray="5 4"/>
+  <text x="1060" y="454" class="s red">上限 300ms</text>
+  <text x="1060" y="670" class="s grn">下限 30ms</text>
+  <polyline points="660,676 780,676 780,556 810,556 882,652 1140,652" fill="none" stroke="#db2777" stroke-width="3"/>
+  <text x="620" y="680" class="c">30</text>
+  <text x="612" y="464" class="c">300</text>
+  <text x="616" y="560" class="c">180</text>
+  <line x1="652" y1="556" x2="660" y2="556" stroke="#374151"/>
+  <text x="664" y="720" class="s">起播</text>
+  <text x="1080" y="720" class="s">时间 →</text>
+  <text x="700" y="540" class="s">抖动变大：立即升</text>
+  <text x="700" y="556" class="s">（避免继续丢帧）</text>
+  <text x="852" y="600" class="s">抖动恢复：每秒最多降 100ms</text>
+  <text x="852" y="616" class="s">（避免画面突然快进）</text>
+  <text x="616" y="746" class="s">起播阶段前 30 帧不限幅，均值能快速收敛到真实抖动；之后单帧偏差限制在 ±3.5σ。</text>
+</svg>
