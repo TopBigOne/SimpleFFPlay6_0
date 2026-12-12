@@ -141,6 +141,8 @@ filter_and_queue_video_frame()        滤镜；serial 变了就重建滤镜图
 
 ---
 
+<a name="serial"></a>
+
 ## 5. serial：贯穿全链路的"代号"
 
 ![serial 机制](04_serial_seek.svg)
@@ -183,6 +185,8 @@ video_refresh 显示时     vidclk.serial = Frame.serial            （video_ref
    - 第一个 s3 帧到达时，`lastvp->serial != vp->serial`，于是 `frame_timer = now` 重新计时（`video_refresh.c:273`），不会因为"上一帧显示了很久"而误判落后、连续丢帧。
    - 音频回调跳过 s2 的音频帧（`audio_output.c:116-130`）。
    - 第一个 s3 帧上屏后 `set_clock(vidclk, pts, 3)`，时钟恢复有效。
+
+<a name="serial-checks"></a>
 
 ### 所有比较 serial 的地方
 

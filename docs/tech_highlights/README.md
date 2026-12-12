@@ -27,7 +27,7 @@
 | **serial（代号）** | 包队列每被清空一次，代号加 1。包、帧、时钟都记着自己属于哪一代，代号对不上就作废 |
 | **pts / dts** | pts：这一帧该在第几秒显示；dts：这一帧该在第几秒解码。有 B 帧时两者顺序不同 |
 | **时钟** | 记录"这一路现在播到第几秒"。有音频时钟、视频时钟、外部时钟三个 |
-| **基准时钟** | 被选作标准的时钟，其他路向它对齐。默认是音频时钟，详见 [sync_startup_catchup 第 0 节](../sync_startup_catchup/README.md#0-先认识几个词) |
+| **基准时钟** | 被选作标准的时钟，其他路向它对齐。默认是音频时钟，详见 [sync_startup_catchup 第 0 节](../sync_startup_catchup/README.md#glossary) |
 | **硬解 / 软解** | 硬解：用 GPU 或专用芯片解码（macOS 上是 VideoToolbox）。软解：用 CPU 解码 |
 | **纹理（texture）** | GPU 上的一块图像内存。画面要先上传成纹理才能绘制 |
 | **滤镜图（filter graph）** | libavfilter 把多个处理步骤（缩放、旋转、重采样等）连成的处理链 |
@@ -85,7 +85,7 @@
 
 - 取包在锁内用 `while` 循环：先检查 abort，再尝试取包，取不到就 `SDL_CondWait`。用 `while` 而不是 `if`，是为了防止虚假唤醒。
 - 检查 abort 排在取包前面：即使队列里还有包，也直接退出，退出不会被积压的数据拖住。
-- 队列同时累加包的总字节数和总时长，读线程用它们判断"缓存够不够"（见 [sync_startup_catchup 2.3](../sync_startup_catchup/README.md#23-常见误解min_frames-25-不是起播门槛)）。
+- 队列同时累加包的总字节数和总时长，读线程用它们判断"缓存够不够"（见 [sync_startup_catchup 2.3](../sync_startup_catchup/README.md#min-frames)）。
 - 放包用 `av_packet_move_ref` 转移所有权；入队失败由队列负责释放，调用方不用管内存。
 - 队列刚初始化时处于 abort 状态，必须调用 `packet_queue_start` 才能使用。
 
@@ -459,7 +459,7 @@ set_clock_at(&is->sync.audclk,
 
 **怎么做**：
 
-- 期望采样数的计算见 [sync_startup_catchup 1.6](../sync_startup_catchup/README.md#16-声音怎么向基准对齐只在音频不是基准时发生)，最多 ±10%。
+- 期望采样数的计算见 [sync_startup_catchup 1.6](../sync_startup_catchup/README.md#audio-sync)，最多 ±10%。
 - 例子：每帧 1024 个采样，需要多出 102 个，就告诉重采样器"在接下来 1126 个输出采样里，平均多出 102 个"。
 - 重采样器在输入格式、声道布局、采样率变化时重建；一旦因为变速需要而创建过，之后就一直保留。
 
